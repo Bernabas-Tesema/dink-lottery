@@ -11,6 +11,11 @@ This file consolidates the complete Django REST Framework (DRF) backend architec
 - Closed campaign status transitions (exposing `"See Result"` instead of `"Expired"`)
 - Automated Winner Notification System (SMS + Email) matching winning ticket codes on `DrawResult` creation/authorization, plus customer notification preferences
 - Privacy-enforced Public serializers (hiding `prize_value_etb` and `confirmed_tickets` from public users; auto-masking winner `+251` phone numbers)
+- **PostgreSQL Production Scaling Architecture**:
+  - **PgBouncer** transaction connection pooling
+  - **Redis** query & ticket-pool caching + Celery broker
+  - **Celery** non-blocking SMS/Email dispatch & scheduled draw closing
+  - **PostgreSQL Indexing** for `+251` phones, `DN-XXX` tickets, Chapa payments, and lottery IDs
 
 ---
 
@@ -20,17 +25,20 @@ This file consolidates the complete Django REST Framework (DRF) backend architec
 dink_lottery_backend/
 ├── manage.py
 ├── requirements.txt
+├── pgbouncer.ini               # PgBouncer connection pooler config (transaction mode)
 ├── config/
-│   ├── __init__.py
+│   ├── __init__.py             # Loads Celery app on Django startup
+│   ├── celery.py               # Celery worker & beat configuration (Redis broker)
 │   ├── settings.py
 │   ├── urls.py
 │   └── wsgi.py
 └── lottery/
     ├── __init__.py
     ├── admin.py
-    ├── models.py
+    ├── models.py               # PostgreSQL models + B-tree / composite / GIN indexes
     ├── permissions.py
     ├── serializers.py
+    ├── tasks.py                # Celery background tasks (SMS, Winner Emails, Draw Closing)
     ├── services/
     │   ├── __init__.py
     │   ├── chapa.py
@@ -51,6 +59,9 @@ djangorestframework>=3.15
 djangorestframework-simplejwt>=5.3
 django-cors-headers>=4.4
 psycopg[binary]>=3.2
+django-redis>=5.4
+redis>=5.0
+celery>=5.4
 Pillow>=10.4
 requests>=2.32
 python-dotenv>=1.0
@@ -77,6 +88,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",  # Enables PostgreSQL GinIndex / pg_trgm fast text search
     "corsheaders",
     "rest_framework",
     "rest_framework_simplejwt",
@@ -98,16 +110,93 @@ ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
 AUTH_USER_MODEL = "lottery.User"
 
+# ==============================================================================
+# 1. PGBOUNCER + POSTGRESQL CONNECTION MANAGEMENT
+# ------------------------------------------------------------------------------
+# Why PgBouncer:
+#   As concurrent users grow (especially during live TikTok draw traffic spikes),
+#   opening a direct PostgreSQL backend per Gunicorn/Celery worker consumes ~10MB RAM
+#   each and hits Postgres `max_connections` quickly.
+# How to use PgBouncer with Django:
+#   - Point Django to PgBouncer (default port 6432) instead of Postgres (5432).
+#   - Set CONN_MAX_AGE = 0 so Django releases the connection back to PgBouncer
+#     at the end of every request (required for `pool_mode = transaction`).
+#   - Set DISABLE_SERVER_SIDE_CURSORS = True so named server cursors do not leak
+#     or fail across pooled transactions.
+#
+# Example `pgbouncer.ini`:
+#   [databases]
+#   dink_lottery = host=127.0.0.1 port=5432 dbname=dink_lottery
+#   [pgbouncer]
+#   listen_addr = 127.0.0.1
+#   listen_port = 6432
+#   pool_mode = transaction          # Crucial: returns connection after each SQL txn
+#   max_client_conn = 2000           # Handle 2,000+ Django/Celery client connections
+#   default_pool_size = 40           # Multiplex them onto only 40 real Postgres connections
+#   reserve_pool_size = 10
+# ==============================================================================
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("PGDATABASE", "dink_lottery"),
         "USER": os.environ.get("PGUSER", "postgres"),
         "PASSWORD": os.environ.get("PGPASSWORD", ""),
-        "HOST": os.environ.get("PGHOST", "127.0.0.1"),
-        "PORT": os.environ.get("PGPORT", "5432"),
+        "HOST": os.environ.get("PGBOUNCER_HOST", os.environ.get("PGHOST", "127.0.0.1")),
+        "PORT": os.environ.get("PGBOUNCER_PORT", os.environ.get("PGPORT", "6432")),
+        "CONN_MAX_AGE": 0,                      # Must be 0 with PgBouncer transaction pooling
+        "DISABLE_SERVER_SIDE_CURSORS": True,    # Prevents InvalidCursorName in transaction mode
+        "OPTIONS": {
+            "connect_timeout": 5,
+        },
     }
 }
+
+# ==============================================================================
+# 2. REDIS CACHING (REDUCE REPEATED DATABASE QUERIES)
+# ------------------------------------------------------------------------------
+# Why Redis:
+#   Repeated reads on PlatformSetting, Categories, Marketplace listings, and
+#   paginated DN-XXX ticket pools hit Postgres unnecessarily on every page view.
+# How to use:
+#   - Store high-read/low-write objects in Redis via `django.core.cache.cache`.
+#   - Always use explicit key prefixes + short TTLs on ticket grids (5-10s) and
+#     invalidate immediately via `cache.delete(...)` after writes/checkouts.
+# ==============================================================================
+REDIS_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379")
+
+CACHES = {
+    "default": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": f"{REDIS_URL}/1",
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+            "CONNECTION_POOL_KWARGS": {"max_connections": 100, "retry_on_timeout": True},
+            "IGNORE_EXCEPTIONS": True,  # Graceful fallback to Postgres if Redis briefly restarts
+        },
+        "KEY_PREFIX": "dink_lottery",
+        "TIMEOUT": 300,
+    }
+}
+
+# ==============================================================================
+# 3. CELERY (NON-BLOCKING SMS, EMAIL & BACKGROUND JOBS)
+# ------------------------------------------------------------------------------
+# Why Celery:
+#   External SMS gateways, SMTP emails, and Chapa reconciliation can take 1-5s or
+#   temporarily fail. Running them in Celery workers keeps ticket checkout (<150ms)
+#   and gives automatic exponential-backoff retries.
+# Run worker & beat scheduler alongside Django:
+#   celery -A config worker -l info --concurrency=4
+#   celery -A config beat -l info
+# ==============================================================================
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", f"{REDIS_URL}/2")
+CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", f"{REDIS_URL}/3")
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = "UTC"
+CELERY_TASK_ACKS_LATE = True            # Re-queue task if worker crashes mid-SMS
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
@@ -147,8 +236,11 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@dinklottery.e
 
 ```python
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.core.cache import cache
 from django.db import models
 from django.utils import timezone
+# Optional PostgreSQL trigram/GIN imports for fast `?q=` search when campaigns > 10k rows:
+# from django.contrib.postgres.indexes import GinIndex
 
 
 class UserManager(BaseUserManager):
@@ -180,10 +272,13 @@ class User(AbstractBaseUser, PermissionsMixin):
         STORE_OWNER = "store_owner", "Store Owner"
         ADMIN = "admin", "Platform Admin"
 
+    # DATABASE INDEXING (Phone Numbers):
+    # `unique=True` automatically creates a B-tree index in PostgreSQL for instant
+    # O(log N) login, OTP verification, and winner SMS lookups by `+251...` number.
     phone_e164 = models.CharField(max_length=20, unique=True)
     full_name = models.CharField(max_length=150)
-    email = models.EmailField(blank=True)
-    role = models.CharField(max_length=20, choices=Role.choices, default=Role.CUSTOMER)
+    email = models.EmailField(blank=True, db_index=True)  # Indexed for email winner lookup
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.CUSTOMER, db_index=True)
     phone_verified = models.BooleanField(default=False)
 
     # Automated Winner Alert Preferences
@@ -198,17 +293,34 @@ class User(AbstractBaseUser, PermissionsMixin):
     REQUIRED_FIELDS = ["full_name"]
     objects = UserManager()
 
+    class Meta:
+        indexes = [
+            models.Index(fields=["role", "is_active"], name="idx_user_role_active"),
+        ]
+
 
 class PlatformSetting(models.Model):
-    """Singleton global settings managed by Platform Admin."""
+    """Singleton global settings managed by Platform Admin (Redis-cached)."""
+    CACHE_KEY = "platform_setting_solo"
+
     platform_title_en = models.CharField(max_length=120, default="Dink Lottery")
     platform_title_am = models.CharField(max_length=120, default="ድንቅ ሎተሪ")
     organizers_feature_enabled = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        # REDIS CACHING: Refresh/invalidate cached global settings on every Admin update
+        cache.set(self.CACHE_KEY, self, timeout=300)
+
     @classmethod
     def get_solo(cls):
+        # REDIS CACHING: Avoid hitting PostgreSQL on every serializer & header request
+        cached = cache.get(cls.CACHE_KEY)
+        if cached is not None:
+            return cached
         obj, _ = cls.objects.get_or_create(pk=1)
+        cache.set(cls.CACHE_KEY, obj, timeout=300)
         return obj
 
 
@@ -305,11 +417,23 @@ class Campaign(models.Model):
 
     equipment_image = models.ImageField(upload_to="campaigns/equipment/")
     tiktok_url = models.URLField(blank=True)
-    ends_at_utc = models.DateTimeField()
+    ends_at_utc = models.DateTimeField(db_index=True)
     draw_date_utc = models.DateTimeField()
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.UNDER_REVIEW)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.UNDER_REVIEW, db_index=True)
     allow_manual_number_pick = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        # DATABASE INDEXING (Lottery / Campaign IDs & Feeds):
+        # Accelerates PublicMarketplaceView filters (status + ownership + category)
+        # and the background Celery cron job that transitions expired draws to CLOSED.
+        indexes = [
+            models.Index(fields=["status", "ownership", "-created_at"], name="idx_cmp_feed"),
+            models.Index(fields=["status", "category", "-created_at"], name="idx_cmp_cat_feed"),
+            models.Index(fields=["status", "ends_at_utc"], name="idx_cmp_closing"),
+            # For huge catalogs with `?q=` icontains search, enable `pg_trgm` in a migration
+            # (`CREATE EXTENSION IF NOT EXISTS pg_trgm;`) and add a GinIndex on `title_en`, `title_am`.
+        ]
 
     @property
     def is_closed(self) -> bool:
@@ -329,18 +453,27 @@ class Order(models.Model):
     user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="orders")
     campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="orders")
     order_reference = models.CharField(max_length=40, unique=True)
-    chapa_reference = models.CharField(max_length=80, blank=True)
+    chapa_reference = models.CharField(max_length=80, blank=True, db_index=True)
     ticket_numbers = models.JSONField(default=list)
     total_etb = models.DecimalField(max_digits=12, decimal_places=2)
-    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True)
 
     # Confirmation SMS audit fields ("<Brand> ye eta kuter DL-001, DL-042")
     sms_sender = models.CharField(max_length=120, blank=True)
-    sms_recipient_phone = models.CharField(max_length=20, blank=True)
+    sms_recipient_phone = models.CharField(max_length=20, blank=True, db_index=True)
     sms_message = models.TextField(blank=True)
     sms_sent_at_utc = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        # DATABASE INDEXING (Payments & Orders):
+        # Optimizes Chapa webhook reconciliation (`chapa_reference`, `order_reference`),
+        # customer order history (`user, -created_at`), and Admin escrow totals (`campaign, status`).
+        indexes = [
+            models.Index(fields=["user", "-created_at"], name="idx_order_user_date"),
+            models.Index(fields=["campaign", "status"], name="idx_order_cmp_status"),
+        ]
 
 
 class Ticket(models.Model):
@@ -353,8 +486,16 @@ class Ticket(models.Model):
     purchased_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        # DATABASE INDEXING (Tickets & Lottery IDs):
+        # - `(campaign, ticket_number)` powers fast range scans in paginated ticket pools
+        #   (`WHERE campaign_id = ? AND ticket_number BETWEEN start AND end`) and prevents duplicates.
+        # - `ticket_code` unique index makes QR scan & winning-code verification instant.
+        # - `(owner, -purchased_at)` powers Customer Dashboard "My Tickets" queries.
         unique_together = ("campaign", "ticket_number")
-        indexes = [models.Index(fields=["campaign", "ticket_number"])]
+        indexes = [
+            models.Index(fields=["campaign", "ticket_number"], name="idx_tkt_cmp_num"),
+            models.Index(fields=["owner", "-purchased_at"], name="idx_tkt_owner_date"),
+        ]
 
 
 class DrawResult(models.Model):
@@ -377,13 +518,19 @@ class DrawResult(models.Model):
     winner_email = models.EmailField(blank=True)
     winner_city_en = models.CharField(max_length=100, default="Ethiopia")
     winner_city_am = models.CharField(max_length=100, default="ኢትዮጵያ")
-    winning_ticket_code = models.CharField(max_length=32, default="—")
+    winning_ticket_code = models.CharField(max_length=32, default="—", db_index=True)
     handover_summary_en = models.TextField(blank=True)
     handover_summary_am = models.TextField(blank=True)
     tiktok_url = models.URLField(blank=True)
     draw_timestamp_utc = models.DateTimeField(default=timezone.now)
     published_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.AWAITING_DRAW)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.AWAITING_DRAW, db_index=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["status", "-draw_timestamp_utc"], name="idx_draw_status_date"),
+            models.Index(fields=["campaign", "status"], name="idx_draw_cmp_status"),
+        ]
 
 
 class WinnerNotificationDispatch(models.Model):
@@ -587,6 +734,97 @@ def dispatch_winner_notifications(
 
 ---
 
+## 5B. `config/celery.py`, `config/__init__.py`, & `lottery/tasks.py` (Celery Non-Blocking Workers)
+
+```python
+# config/celery.py
+# CELERY WORKER SETUP:
+#   Processes payment confirmation SMS, winner SMS/Email alerts, and periodic
+#   expired-draw closures outside the HTTP request/response cycle so customer
+#   checkouts never hang if an external SMS or SMTP server is slow.
+import os
+from celery import Celery
+from celery.schedules import crontab
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+
+app = Celery("dink_lottery")
+app.config_from_object("django.conf:settings", namespace="CELERY")
+app.autodiscover_tasks()
+
+# Periodic Celery Beat schedule: auto-close draws whose ends_at_utc has passed
+app.conf.beat_schedule = {
+    "close-expired-campaigns-every-minute": {
+        "task": "lottery.tasks.close_expired_campaigns_task",
+        "schedule": crontab(minute="*"),
+    },
+}
+```
+
+```python
+# config/__init__.py
+from .celery import app as celery_app
+
+__all__ = ("celery_app",)
+```
+
+```python
+# lottery/tasks.py
+from celery import shared_task
+from django.core.cache import cache
+from django.utils import timezone
+
+from .models import Campaign, DrawResult, Order
+from .services.chapa import send_sms_via_gateway
+from .services.notifications import dispatch_winner_notifications
+
+
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=True,      # Exponential backoff: 2s, 4s, 8s...
+    max_retries=5,
+)
+def send_payment_confirmation_sms_task(self, order_id: int):
+    """Sends '<Brand> ye eta kuter DL-XXX' SMS in background after Postgres commit."""
+    order = Order.objects.filter(pk=order_id, status=Order.Status.PAID).first()
+    if not order or order.sms_sent_at_utc is not None or not order.sms_message:
+        return "skipped"
+
+    send_sms_via_gateway(order.sms_recipient_phone, order.sms_message, sender=order.sms_sender)
+    Order.objects.filter(pk=order.pk).update(sms_sent_at_utc=timezone.now())
+    return "sent"
+
+
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    max_retries=5,
+)
+def dispatch_winner_notifications_task(self, draw_id: int, fallback_phone: str = "", fallback_email: str = ""):
+    """Runs winner lookup + SMS + Email delivery asynchronously without blocking Admin UI."""
+    draw = DrawResult.objects.filter(pk=draw_id).first()
+    if not draw:
+        return "not_found"
+    dispatch_winner_notifications(draw, fallback_phone=fallback_phone, fallback_email=fallback_email)
+    return "dispatched"
+
+
+@shared_task
+def close_expired_campaigns_task():
+    """Marks active draws past ends_at_utc as CLOSED (triggers 'See Result' on frontend)."""
+    updated = Campaign.objects.filter(
+        status=Campaign.Status.ACTIVE,
+        ends_at_utc__lte=timezone.now(),
+    ).update(status=Campaign.Status.CLOSED)
+    if updated:
+        cache.delete("public_marketplace_default")
+    return updated
+```
+
+---
+
 ## 6. `lottery/permissions.py`
 
 ```python
@@ -742,6 +980,7 @@ class DrawResultSerializer(serializers.ModelSerializer):
 
 ```python
 import uuid
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
@@ -770,21 +1009,37 @@ from .serializers import (
     PublicCampaignSerializer,
     PublicOrganizerSerializer,
 )
-from .services.chapa import send_sms_via_gateway
-from .services.notifications import dispatch_winner_notifications
 from .services.phone_masking import mask_ethiopian_phone
 from .services.ticket_codes import build_payment_sms_confirmation, format_dn_ticket_code
+from .tasks import dispatch_winner_notifications_task, send_payment_confirmation_sms_task
 
 
 class PublicPlatformConfigView(APIView):
-    """Returns global platform lottery title & organizers visibility state."""
+    """Returns Redis-cached global platform lottery title & organizers visibility state."""
     def get(self, request):
         return Response(PlatformSettingSerializer(PlatformSetting.get_solo()).data)
 
 
 class PublicMarketplaceView(generics.ListAPIView):
-    """Supports search (?q=), ?category=, ?ownership=, and hides store draws when organizers are OFF."""
+    """Supports search (?q=), ?category=, ?ownership=, and caches default catalog in Redis."""
     serializer_class = PublicCampaignSerializer
+
+    def list(self, request, *args, **kwargs):
+        q = (request.query_params.get("q") or "").strip()
+        category_slug = (request.query_params.get("category") or "all").strip()
+        ownership = (request.query_params.get("ownership") or "all").strip()
+
+        # REDIS CACHING: Cache unfiltered default catalog reads for 30s to cut DB load
+        if not q and category_slug == "all" and ownership == "all":
+            cache_key = "public_marketplace_default"
+            cached_data = cache.get(cache_key)
+            if cached_data is not None:
+                return Response(cached_data)
+            response = super().list(request, *args, **kwargs)
+            cache.set(cache_key, response.data, timeout=30)
+            return response
+
+        return super().list(request, *args, **kwargs)
 
     def get_queryset(self):
         qs = Campaign.objects.filter(
@@ -817,14 +1072,22 @@ class PublicMarketplaceView(generics.ListAPIView):
 
 
 class CampaignTicketPoolView(APIView):
-    """Paginated DN-001 .. DN-<total_tickets> pool with NO 1,000-ticket ceiling."""
+    """Paginated DN-001 .. DN-<total_tickets> pool backed by Redis cache + idx_tkt_cmp_num index."""
     def get(self, request, campaign_id):
-        campaign = get_object_or_404(Campaign, pk=campaign_id)
         page = max(1, int(request.query_params.get("page", 1)))
         page_size = min(200, max(20, int(request.query_params.get("page_size", 60))))
 
+        # REDIS CACHING: Short 10s cache per (campaign, page, size) prevents repeated range scans
+        cache_key = f"ticket_pool:{campaign_id}:{page}:{page_size}"
+        cached_payload = cache.get(cache_key)
+        if cached_payload is not None:
+            return Response(cached_payload)
+
+        campaign = get_object_or_404(Campaign, pk=campaign_id)
         start = (page - 1) * page_size + 1
         end = min(campaign.total_tickets, start + page_size - 1)
+
+        # Uses PostgreSQL composite index `idx_tkt_cmp_num` (campaign_id, ticket_number)
         taken_numbers = set(
             Ticket.objects.filter(
                 campaign=campaign, ticket_number__gte=start, ticket_number__lte=end
@@ -840,17 +1103,24 @@ class CampaignTicketPoolView(APIView):
             for num in range(start, end + 1)
         ] if start <= campaign.total_tickets else []
 
-        return Response({
+        payload = {
             "campaign_id": campaign.id,
             "total_tickets": campaign.total_tickets,
             "page": page,
             "page_size": page_size,
             "tickets": items,
-        })
+        }
+        cache.set(cache_key, payload, timeout=10)
+        return Response(payload)
 
 
 class ChapaCheckoutConfirmView(APIView):
-    """Confirms Chapa ETB payment, issues DN-XXX tickets, and sends '<PlatformTitle> ye eta kuter DL-XXX' SMS."""
+    """
+    Confirms Chapa ETB payment inside a Postgres transaction:
+    1. Locks Campaign row (`select_for_update`) to prevent double-selling tickets.
+    2. Inserts Order + DN-XXX Tickets.
+    3. Schedules Celery SMS task via `transaction.on_commit(...)` (non-blocking!).
+    """
     permission_classes = [IsAuthenticated]
 
     def post(self, request, campaign_id):
@@ -875,6 +1145,7 @@ class ChapaCheckoutConfirmView(APIView):
             if existing:
                 return Response({"detail": f"Tickets already taken: {sorted(existing)}"}, status=status.HTTP_409_CONFLICT)
 
+            sms_payload = build_payment_sms_confirmation(requested_numbers, brand_name=brand)
             total_etb = locked_campaign.ticket_price_etb * len(requested_numbers)
             order = Order.objects.create(
                 user=request.user,
@@ -884,6 +1155,9 @@ class ChapaCheckoutConfirmView(APIView):
                 ticket_numbers=requested_numbers,
                 total_etb=total_etb,
                 status=Order.Status.PAID,
+                sms_sender=sms_payload["sender"],
+                sms_recipient_phone=request.user.phone_e164,
+                sms_message=sms_payload["message"],
             )
 
             created_tickets = [
@@ -903,14 +1177,12 @@ class ChapaCheckoutConfirmView(APIView):
                 confirmed_tickets=F("confirmed_tickets") + len(requested_numbers)
             )
 
-            sms_payload = build_payment_sms_confirmation(requested_numbers, brand_name=brand)
-            send_sms_via_gateway(request.user.phone_e164, sms_payload["message"], sender=sms_payload["sender"])
-
-            order.sms_sender = sms_payload["sender"]
-            order.sms_recipient_phone = request.user.phone_e164
-            order.sms_message = sms_payload["message"]
-            order.sms_sent_at_utc = timezone.now()
-            order.save(update_fields=["sms_sender", "sms_recipient_phone", "sms_message", "sms_sent_at_utc"])
+            # CELERY + TRANSACTION SAFETY:
+            # `on_commit` guarantees the worker only queries `order.id` after Postgres
+            # commits, and the customer receives HTTP 201 immediately without waiting for SMS.
+            transaction.on_commit(lambda: send_payment_confirmation_sms_task.delay(order.id))
+            # REDIS CACHE INVALIDATION: Clear affected ticket pool pages on commit
+            transaction.on_commit(lambda: cache.delete_pattern(f"ticket_pool:{locked_campaign.id}:*"))
 
         return Response({
             "order_reference": order.order_reference,
@@ -1031,19 +1303,21 @@ class PublicAndAdminDrawResultView(generics.ListCreateAPIView):
         return []
 
     def perform_create(self, serializer):
+        raw_phone = getattr(serializer, "_raw_winner_phone", "")
+        raw_email = getattr(serializer, "_raw_winner_email", "")
         with transaction.atomic():
             result = serializer.save(published_by=self.request.user)
             if result.campaign_id:
                 Campaign.objects.filter(pk=result.campaign_id).update(status=Campaign.Status.COMPLETED)
-            dispatch_winner_notifications(
-                result,
-                fallback_phone=getattr(serializer, "_raw_winner_phone", ""),
-                fallback_email=getattr(serializer, "_raw_winner_email", ""),
+            # CELERY: Dispatch winner SMS + Email asynchronously after transaction commits
+            transaction.on_commit(
+                lambda: dispatch_winner_notifications_task.delay(result.id, raw_phone, raw_email)
             )
+            transaction.on_commit(lambda: cache.delete("public_marketplace_default"))
 
 
 class AdminAuthorizeDrawView(APIView):
-    """Authorizes a queued draw, sets winner details, and triggers automated SMS/Email winner alerts."""
+    """Authorizes a queued draw, sets winner details, and queues Celery SMS/Email winner alerts."""
     permission_classes = [IsAdminRole]
 
     def post(self, request, draw_id):
@@ -1051,24 +1325,29 @@ class AdminAuthorizeDrawView(APIView):
         raw_phone = str(request.data.get("winner_phone", "")).strip()
         raw_email = str(request.data.get("winner_email", "")).strip()
 
-        draw.winner_name = request.data.get("winner_name", draw.winner_name)
-        draw.winning_ticket_code = request.data.get("winning_ticket_code", draw.winning_ticket_code)
-        if raw_phone:
-            draw.winner_masked_phone = mask_ethiopian_phone(raw_phone)
-        if raw_email:
-            draw.winner_email = raw_email
-        for field in ["winner_city_en", "winner_city_am", "handover_summary_en", "handover_summary_am", "tiktok_url"]:
-            if field in request.data:
-                setattr(draw, field, request.data[field])
-        draw.status = DrawResult.Status.COMPLETED
-        draw.draw_timestamp_utc = timezone.now()
-        draw.published_by = request.user
-        draw.save()
+        with transaction.atomic():
+            draw.winner_name = request.data.get("winner_name", draw.winner_name)
+            draw.winning_ticket_code = request.data.get("winning_ticket_code", draw.winning_ticket_code)
+            if raw_phone:
+                draw.winner_masked_phone = mask_ethiopian_phone(raw_phone)
+            if raw_email:
+                draw.winner_email = raw_email
+            for field in ["winner_city_en", "winner_city_am", "handover_summary_en", "handover_summary_am", "tiktok_url"]:
+                if field in request.data:
+                    setattr(draw, field, request.data[field])
+            draw.status = DrawResult.Status.COMPLETED
+            draw.draw_timestamp_utc = timezone.now()
+            draw.published_by = request.user
+            draw.save()
 
-        if draw.campaign_id:
-            Campaign.objects.filter(pk=draw.campaign_id).update(status=Campaign.Status.COMPLETED)
+            if draw.campaign_id:
+                Campaign.objects.filter(pk=draw.campaign_id).update(status=Campaign.Status.COMPLETED)
 
-        dispatch_winner_notifications(draw, fallback_phone=raw_phone, fallback_email=raw_email)
+            transaction.on_commit(
+                lambda: dispatch_winner_notifications_task.delay(draw.id, raw_phone, raw_email)
+            )
+            transaction.on_commit(lambda: cache.delete("public_marketplace_default"))
+
         return Response(DrawResultSerializer(draw).data)
 
 
@@ -1174,3 +1453,18 @@ admin.site.register([
     LicenseAuditLog,
 ])
 ```
+
+---
+
+## 11. PostgreSQL Production Scaling Summary (For High User Growth)
+
+1. **PgBouncer (`pool_mode = transaction`, `CONN_MAX_AGE = 0`)**: Prevents connection exhaustion when hundreds of web workers and Celery workers query PostgreSQL concurrently.
+2. **Redis Caching (`django-redis`)**: Caches `PlatformSetting`, public campaign feeds, and paginated `DN-XXX` ticket grids (`ticket_pool:{id}:{page}:{size}`), invalidating on checkout/admin edits.
+3. **Celery + `transaction.on_commit(...)`**: Keeps Chapa checkout & winner publishing fast by offloading SMS/Email HTTP calls to background workers with exponential retry.
+4. **PostgreSQL Indexes**:
+   - `User.phone_e164` (`unique=True`) & `Order.sms_recipient_phone` for `+251` phone lookups.
+   - `Ticket(campaign, ticket_number)` + `Ticket.ticket_code` + `Ticket(owner, -purchased_at)` for fast pagination, QR validation, and customer ticket history.
+   - `Order.order_reference` + `Order.chapa_reference` + `Order(campaign, status)` for instant Chapa webhook lookups and revenue aggregation.
+   - `Campaign(status, ownership, -created_at)` + `Campaign(status, ends_at_utc)` for marketplace feeds and scheduled draw closing.
+5. **Counter Caching (`confirmed_tickets`) + `select_for_update()`**: Increment `Campaign.confirmed_tickets` atomically with `F("confirmed_tickets")` inside `transaction.atomic()` instead of running `COUNT(*)` over millions of `Ticket` rows on every request.
+
