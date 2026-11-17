@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from "react";
-import { QrCode, Ticket } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { BellRing, Mail, MessageSquareText, QrCode, Ticket } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { QRCodeSVG } from "qrcode.react";
+import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "../components/DataTable";
 import { StatusBadge } from "../components/StatusBadge";
 import { Button } from "../components/ui/Button";
@@ -20,8 +21,35 @@ import type { CustomerOrder, CustomerTicket, LanguageCode } from "../types/lotte
 export const CustomerDashboard: React.FC = () => {
   const { i18n, t } = useTranslation();
   const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
-  const { tickets, orders, notifications, session, navigate } = useAppState();
+  const {
+    tickets,
+    orders,
+    notifications,
+    notificationPrefs,
+    updateNotificationPrefs,
+    session,
+    navigate,
+  } = useAppState();
   const [selectedTicket, setSelectedTicket] = useState<CustomerTicket | null>(null);
+  const [alertEmail, setAlertEmail] = useState(notificationPrefs.email);
+  const [alertSmsEnabled, setAlertSmsEnabled] = useState(notificationPrefs.smsEnabled);
+  const [alertEmailEnabled, setAlertEmailEnabled] = useState(notificationPrefs.emailEnabled);
+
+  useEffect(() => {
+    setAlertEmail(notificationPrefs.email);
+    setAlertSmsEnabled(notificationPrefs.smsEnabled);
+    setAlertEmailEnabled(notificationPrefs.emailEnabled);
+  }, [notificationPrefs]);
+
+  const handleSaveAlertPrefs = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateNotificationPrefs({
+      smsEnabled: alertSmsEnabled,
+      emailEnabled: alertEmailEnabled,
+      email: alertEmail.trim(),
+    });
+    toast.success(t("customerDashboard.alertSavedToast"));
+  };
 
   const groupedTickets = useMemo(() => {
     const map = new Map<
@@ -236,7 +264,77 @@ export const CustomerDashboard: React.FC = () => {
             />
           </TabsContent>
 
-          <TabsContent value="notifications" className="space-y-3">
+          <TabsContent value="notifications" className="space-y-4">
+            {/* Automated Winner Alert Preferences */}
+            <form
+              onSubmit={handleSaveAlertPrefs}
+              className="rounded-[12px] border border-[var(--border)] bg-white p-5 shadow-sm space-y-4"
+            >
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--emerald-100)] text-[var(--emerald-700)]">
+                  <BellRing className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold text-[var(--navy-900)]">
+                    {t("customerDashboard.alertPrefsTitle")}
+                  </h2>
+                  <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                    {t("customerDashboard.alertPrefsSubtitle")}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm cursor-pointer">
+                  <span className="inline-flex items-center gap-2 font-medium text-[var(--navy-900)]">
+                    <MessageSquareText className="h-4 w-4 text-[var(--emerald-600)]" aria-hidden="true" />
+                    <span>{t("customerDashboard.alertSmsToggle")}</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={alertSmsEnabled}
+                    onChange={(e) => setAlertSmsEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--navy-900)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm cursor-pointer">
+                  <span className="inline-flex items-center gap-2 font-medium text-[var(--navy-900)]">
+                    <Mail className="h-4 w-4 text-[var(--navy-700)]" aria-hidden="true" />
+                    <span>{t("customerDashboard.alertEmailToggle")}</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={alertEmailEnabled}
+                    onChange={(e) => setAlertEmailEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--navy-900)]"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1 space-y-1.5">
+                  <label
+                    htmlFor="cust-alert-email"
+                    className="block text-xs font-medium text-[var(--navy-900)]"
+                  >
+                    {t("customerDashboard.alertEmailLabel")}
+                  </label>
+                  <input
+                    id="cust-alert-email"
+                    type="email"
+                    value={alertEmail}
+                    onChange={(e) => setAlertEmail(e.target.value)}
+                    placeholder={t("customerDashboard.alertEmailPlaceholder")}
+                    className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+                  />
+                </div>
+                <Button type="submit" variant="primary" className="shrink-0">
+                  {t("customerDashboard.alertSaveBtn")}
+                </Button>
+              </div>
+            </form>
+
             {notifications.map((n) => (
               <div
                 key={n.id}

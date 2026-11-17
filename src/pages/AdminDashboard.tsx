@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   Award,
@@ -9,8 +9,10 @@ import {
   ImagePlus,
   Pencil,
   Plus,
+  RotateCcw,
   ShieldCheck,
   Tag,
+  Type,
   Video,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -49,6 +51,8 @@ export const AdminDashboard: React.FC = () => {
     categories,
     drawResults,
     auditLog,
+    platformTitle,
+    updatePlatformTitle,
     organizersFeatureEnabled,
     setOrganizersFeatureEnabled,
     serverNowMs,
@@ -97,8 +101,19 @@ export const AdminDashboard: React.FC = () => {
   );
   const [tiktokUrl, setTiktokUrl] = useState("");
 
+  // Global lottery platform title editor state
+  const [brandTitleEn, setBrandTitleEn] = useState(platformTitle.en);
+  const [brandTitleAm, setBrandTitleAm] = useState(platformTitle.am);
+
+  useEffect(() => {
+    setBrandTitleEn(platformTitle.en);
+    setBrandTitleAm(platformTitle.am);
+  }, [platformTitle.en, platformTitle.am]);
+
   // Edit existing campaign settings modal state
   const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(null);
+  const [editTitleEn, setEditTitleEn] = useState("");
+  const [editTitleAm, setEditTitleAm] = useState("");
   const [editTotalTickets, setEditTotalTickets] = useState("");
   const [editClosingLocal, setEditClosingLocal] = useState("");
   const [editTiktokUrl, setEditTiktokUrl] = useState("");
@@ -117,6 +132,7 @@ export const AdminDashboard: React.FC = () => {
   const [resPrizeUploaded, setResPrizeUploaded] = useState("");
   const [resWinnerName, setResWinnerName] = useState("");
   const [resWinnerPhone, setResWinnerPhone] = useState("+251 911 ");
+  const [resWinnerEmail, setResWinnerEmail] = useState("");
   const [resWinnerCityEn, setResWinnerCityEn] = useState("Ethiopian");
   const [resWinnerCityAm, setResWinnerCityAm] = useState("ኢትዮጵያ");
   const [resWinningCode, setResWinningCode] = useState("DN-492");
@@ -137,6 +153,7 @@ export const AdminDashboard: React.FC = () => {
   const [authorizingDraw, setAuthorizingDraw] = useState<DrawResultRecord | null>(null);
   const [authWinnerName, setAuthWinnerName] = useState("");
   const [authWinnerPhone, setAuthWinnerPhone] = useState("+251 911 ");
+  const [authWinnerEmail, setAuthWinnerEmail] = useState("");
   const [authWinnerCityEn, setAuthWinnerCityEn] = useState("Ethiopian");
   const [authWinnerCityAm, setAuthWinnerCityAm] = useState("ኢትዮጵያ");
   const [authWinningCode, setAuthWinningCode] = useState("");
@@ -275,8 +292,27 @@ export const AdminDashboard: React.FC = () => {
     toast.success(t("adminDashboard.campaignCreatedToast"));
   };
 
+  const handleSavePlatformTitle = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!brandTitleEn.trim()) return;
+    updatePlatformTitle({
+      en: brandTitleEn.trim(),
+      am: brandTitleAm.trim() || brandTitleEn.trim(),
+    });
+    toast.success(t("adminDashboard.lotteryTitleSavedToast"));
+  };
+
+  const handleResetPlatformTitle = () => {
+    updatePlatformTitle({ en: "Dink Lottery", am: "ድንቅ ሎተሪ" });
+    setBrandTitleEn("Dink Lottery");
+    setBrandTitleAm("ድንቅ ሎተሪ");
+    toast.success(t("adminDashboard.lotteryTitleSavedToast"));
+  };
+
   const openEditCampaignModal = (cmp: Campaign) => {
     setEditingCampaign(cmp);
+    setEditTitleEn(cmp.title.en);
+    setEditTitleAm(cmp.title.am);
     setEditTotalTickets(String(cmp.totalTickets));
     setEditClosingLocal(toLocalDateTimeInput(cmp.endsAtUtc));
     setEditTiktokUrl(cmp.tiktokUrl || "");
@@ -288,6 +324,8 @@ export const AdminDashboard: React.FC = () => {
     if (!editingCampaign) return;
     updateCampaignSettings({
       campaignId: editingCampaign.id,
+      titleEn: editTitleEn.trim() || editingCampaign.title.en,
+      titleAm: editTitleAm.trim() || editTitleEn.trim() || editingCampaign.title.am,
       totalTickets: Number(editTotalTickets) || editingCampaign.totalTickets,
       endsAtUtc: editClosingLocal
         ? new Date(editClosingLocal).toISOString()
@@ -308,6 +346,7 @@ export const AdminDashboard: React.FC = () => {
     setResPrizeUploaded("");
     setResWinnerName("");
     setResWinnerPhone("+251 911 ");
+    setResWinnerEmail("");
     setResWinnerCityEn("Ethiopian");
     setResWinnerCityAm("ኢትዮጵያ");
     setResWinningCode(formatTicketNumber(Math.floor(1 + Math.random() * 999)));
@@ -351,14 +390,15 @@ export const AdminDashboard: React.FC = () => {
       campaignId: resLinkedCampaignId || undefined,
       titleEn: resTitleEn.trim(),
       titleAm: resTitleAm.trim() || resTitleEn.trim(),
-      organizerNameEn: selectedStore ? selectedStore.name.en : "Dink Lottery",
-      organizerNameAm: selectedStore ? selectedStore.name.am : "ድንቅ ሎተሪ",
+      organizerNameEn: selectedStore ? selectedStore.name.en : platformTitle.en,
+      organizerNameAm: selectedStore ? selectedStore.name.am : platformTitle.am,
       permitNumber: selectedStore ? selectedStore.licenseNumber : "NLA-PLT-2026-001",
       ownership: selectedStore ? "store" : "platform",
       prizeImage: resPrizeUploaded || resPrizeImage,
       winnerPhoto: resWinnerUploaded || resWinnerPhoto,
       winnerName: resWinnerName.trim(),
       winnerPhone: resWinnerPhone.trim(),
+      winnerEmail: resWinnerEmail.trim() || undefined,
       winnerCityEn: resWinnerCityEn.trim() || "Ethiopian",
       winnerCityAm: resWinnerCityAm.trim() || resWinnerCityEn.trim() || "ኢትዮጵያ",
       winningTicketCode: resWinningCode.trim(),
@@ -377,6 +417,7 @@ export const AdminDashboard: React.FC = () => {
     setAuthorizingDraw(draw);
     setAuthWinnerName(draw.winnerName || "");
     setAuthWinnerPhone("+251 911 ");
+    setAuthWinnerEmail("");
     setAuthWinnerCityEn(draw.winnerCity?.en || "Ethiopian");
     setAuthWinnerCityAm(draw.winnerCity?.am || "ኢትዮጵያ");
     setAuthWinningCode(
@@ -401,6 +442,7 @@ export const AdminDashboard: React.FC = () => {
     authorizeDraw(authorizingDraw.id, {
       winnerName: authWinnerName.trim() || undefined,
       winnerPhone: authWinnerPhone.trim() || undefined,
+      winnerEmail: authWinnerEmail.trim() || undefined,
       winningTicketCode: authWinningCode.trim() || undefined,
       winnerPhoto: authWinnerUploaded || authWinnerPhoto,
       winnerCityEn: authWinnerCityEn.trim() || undefined,
@@ -963,6 +1005,87 @@ export const AdminDashboard: React.FC = () => {
           ))}
         </div>
 
+        {/* Global Lottery Title Control (Dink Lottery or any custom name) */}
+        <form
+          onSubmit={handleSavePlatformTitle}
+          className="rounded-[12px] border border-[var(--border)] bg-white p-4 shadow-sm space-y-3"
+        >
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--gold-100)] text-[var(--gold-700)]">
+                <Type className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-0.5">
+                <div className="text-sm font-bold text-[var(--navy-900)]">
+                  {t("adminDashboard.lotteryTitleCardLabel")}
+                </div>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {t("adminDashboard.lotteryTitleHint")}
+                </p>
+              </div>
+            </div>
+            {(platformTitle.en !== "Dink Lottery" || platformTitle.am !== "ድንቅ ሎተሪ") ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleResetPlatformTitle}
+                className="shrink-0 self-start sm:self-center"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t("adminDashboard.resetDinkTitleBtn")}</span>
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+            <div className="sm:col-span-5 space-y-1">
+              <label
+                htmlFor="admin-lottery-title-en"
+                className="block text-xs font-medium text-[var(--navy-900)]"
+              >
+                {t("adminDashboard.lotteryTitleEnLabel")}
+              </label>
+              <input
+                id="admin-lottery-title-en"
+                type="text"
+                required
+                value={brandTitleEn}
+                onChange={(e) => setBrandTitleEn(e.target.value)}
+                placeholder="Dink Lottery"
+                className="min-h-[40px] w-full rounded-[8px] border border-[var(--border)] bg-white px-3 text-sm font-medium text-[var(--navy-900)] focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+              />
+            </div>
+            <div className="sm:col-span-4 space-y-1">
+              <label
+                htmlFor="admin-lottery-title-am"
+                className="block text-xs font-medium text-[var(--navy-900)]"
+              >
+                {t("adminDashboard.lotteryTitleAmLabel")}
+              </label>
+              <input
+                id="admin-lottery-title-am"
+                type="text"
+                value={brandTitleAm}
+                onChange={(e) => setBrandTitleAm(e.target.value)}
+                placeholder="ድንቅ ሎተሪ"
+                className="min-h-[40px] w-full rounded-[8px] border border-[var(--border)] bg-white px-3 text-sm font-medium text-[var(--navy-900)] focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={!brandTitleEn.trim()}
+                className="w-full min-h-[40px]"
+              >
+                <span>{t("adminDashboard.saveLotteryTitleBtn")}</span>
+              </Button>
+            </div>
+          </div>
+        </form>
+
         {/* Global Public Organizers Visibility Control (ON / OFF) */}
         <div className="flex flex-col gap-4 rounded-[12px] border border-[var(--border)] bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
@@ -1337,7 +1460,7 @@ export const AdminDashboard: React.FC = () => {
         <DialogContent closeLabel={t("storeDashboard.cancel")} className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t("adminDashboard.newPlatformModalTitle")}</DialogTitle>
-            <DialogDescription>Dink Lottery</DialogDescription>
+            <DialogDescription>{platformTitle[lang]}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreatePlatformCampaign} className="space-y-4 pt-2">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1593,6 +1716,40 @@ export const AdminDashboard: React.FC = () => {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label
+                    htmlFor="edit-cmp-title-en"
+                    className="block text-xs font-medium text-[var(--navy-900)]"
+                  >
+                    {t("storeDashboard.campaignTitleEn")}
+                  </label>
+                  <input
+                    id="edit-cmp-title-en"
+                    type="text"
+                    required
+                    value={editTitleEn}
+                    onChange={(e) => setEditTitleEn(e.target.value)}
+                    className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="edit-cmp-title-am"
+                    className="block text-xs font-medium text-[var(--navy-900)]"
+                  >
+                    {t("storeDashboard.campaignTitleAm")}
+                  </label>
+                  <input
+                    id="edit-cmp-title-am"
+                    type="text"
+                    value={editTitleAm}
+                    onChange={(e) => setEditTitleAm(e.target.value)}
+                    className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label
                     htmlFor="edit-cmp-tickets"
                     className="block text-xs font-medium text-[var(--navy-900)]"
                   >
@@ -1781,7 +1938,9 @@ export const AdminDashboard: React.FC = () => {
                   onChange={(e) => setResOrganizerKey(e.target.value)}
                   className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
                 >
-                  <option value="platform">Dink Lottery / ድንቅ ሎተሪ</option>
+                  <option value="platform">
+                    {platformTitle.en} / {platformTitle.am}
+                  </option>
                   {stores.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name[lang]}
@@ -1895,6 +2054,22 @@ export const AdminDashboard: React.FC = () => {
                   onChange={(e) => setResWinnerPhone(e.target.value)}
                   placeholder="+251 911 456 789"
                   className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] px-3 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <label
+                  htmlFor="admin-res-winner-email"
+                  className="block text-xs font-medium text-[var(--navy-900)]"
+                >
+                  {t("adminDashboard.winnerEmailLabel")}
+                </label>
+                <input
+                  id="admin-res-winner-email"
+                  type="email"
+                  value={resWinnerEmail}
+                  onChange={(e) => setResWinnerEmail(e.target.value)}
+                  placeholder={t("adminDashboard.winnerEmailPlaceholder")}
+                  className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
                 />
               </div>
             </div>
@@ -2117,6 +2292,22 @@ export const AdminDashboard: React.FC = () => {
                     onChange={(e) => setAuthWinnerPhone(e.target.value)}
                     placeholder="+251 911 234 567"
                     className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] px-3 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label
+                    htmlFor="auth-winner-email"
+                    className="block text-xs font-medium text-[var(--navy-900)]"
+                  >
+                    {t("adminDashboard.winnerEmailLabel")}
+                  </label>
+                  <input
+                    id="auth-winner-email"
+                    type="email"
+                    value={authWinnerEmail}
+                    onChange={(e) => setAuthWinnerEmail(e.target.value)}
+                    placeholder={t("adminDashboard.winnerEmailPlaceholder")}
+                    className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
                   />
                 </div>
               </div>

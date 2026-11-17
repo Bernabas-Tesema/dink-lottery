@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ImageOff, ShieldCheck } from "lucide-react";
+import { Award, ImageOff, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAppState } from "../context/AppStateContext";
 import { cn, formatETB } from "../lib/utils";
@@ -21,7 +21,7 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
 }) => {
   const { i18n, t } = useTranslation();
   const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
-  const { categories, navigate, organizersFeatureEnabled } = useAppState();
+  const { categories, navigate, organizersFeatureEnabled, platformTitle } = useAppState();
   const [imgError, setImgError] = useState(false);
 
   const title = campaign.title[lang];
@@ -31,10 +31,15 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
     ? matchedCategory.label[lang]
     : campaign.category;
   const locationLabel = campaign.location[lang];
+  const isTimeClosed = new Date(campaign.endsAtUtc).getTime() <= serverNowMs;
+  const isClosed =
+    campaign.status === "closed" ||
+    campaign.status === "completed" ||
+    isTimeClosed;
   const isLicenseRestricted =
-    campaign.organizerLicenseStatus === "expired" ||
-    campaign.organizerLicenseStatus === "revoked" ||
-    campaign.status === "closed";
+    !isClosed &&
+    (campaign.organizerLicenseStatus === "expired" ||
+      campaign.organizerLicenseStatus === "revoked");
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-[12px] border border-[var(--border)] bg-white shadow-sm transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:shadow-md">
@@ -86,7 +91,7 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
             )}
           >
             {campaign.ownership === "platform"
-              ? t("card.platformBadge")
+              ? platformTitle[lang]
               : t("card.storeBadge")}
           </span>
         </div>
@@ -122,7 +127,11 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
               <span className="truncate">{organizer}</span>
             </span>
           )}
-          {isLicenseRestricted ? <StatusBadge status="expired" /> : null}
+          {isClosed ? (
+            <StatusBadge status="closed" />
+          ) : isLicenseRestricted ? (
+            <StatusBadge status="expired" />
+          ) : null}
         </div>
 
         {/* Ticket Price */}
@@ -140,13 +149,24 @@ export const CampaignCard: React.FC<CampaignCardProps> = ({
 
         {/* Primary CTA */}
         <div className="mt-auto pt-1">
-          <Button
-            variant={isLicenseRestricted ? "secondary" : "primary"}
-            onClick={() => onSelect(campaign.id)}
-            className="w-full"
-          >
-            {isLicenseRestricted ? t("card.salesPaused") : t("card.buyTickets")}
-          </Button>
+          {isClosed ? (
+            <Button
+              variant="secondary"
+              onClick={() => navigate({ name: "results" })}
+              className="w-full"
+            >
+              <Award className="h-4 w-4 text-[var(--gold-700)]" aria-hidden="true" />
+              <span>{t("card.seeResult")}</span>
+            </Button>
+          ) : (
+            <Button
+              variant={isLicenseRestricted ? "secondary" : "primary"}
+              onClick={() => onSelect(campaign.id)}
+              className="w-full"
+            >
+              {isLicenseRestricted ? t("card.salesPaused") : t("card.buyTickets")}
+            </Button>
+          )}
         </div>
       </div>
     </article>

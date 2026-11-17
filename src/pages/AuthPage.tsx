@@ -24,7 +24,7 @@ import {
   formatPhoneE164,
   isValidEthiopianPhone,
 } from "../lib/utils";
-import type { UserRole } from "../types/lottery";
+import type { LanguageCode, UserRole } from "../types/lottery";
 
 interface AuthPageProps {
   returnTo?: string;
@@ -35,8 +35,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   returnTo,
   initialMode = "login",
 }) => {
-  const { t } = useTranslation();
-  const { navigate, loginAsRole, pendingCheckout, setPendingCheckout } = useAppState();
+  const { i18n, t } = useTranslation();
+  const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
+  const { navigate, loginAsRole, pendingCheckout, setPendingCheckout, platformTitle } = useAppState();
 
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [step, setStep] = useState<"credentials" | "otp">("credentials");
@@ -186,7 +187,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <BrandLogo size="md" tone="navy" />
               <div className="min-w-0">
                 <div className="text-base font-bold text-[var(--navy-900)]">
-                  {t("brand.name")}
+                  {platformTitle[lang]}
                 </div>
                 <div className="text-xs text-[var(--text-muted)]">
                   {t("brand.tagline")}

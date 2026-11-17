@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from "react";
 import {
   Award,
+  BellRing,
   Calendar,
   CheckCircle2,
   ExternalLink,
+  Mail,
   MapPin,
+  MessageSquareText,
   Phone,
   ShieldCheck,
   Ticket,
@@ -21,16 +24,53 @@ import {
   DialogTitle,
 } from "../components/ui/Dialog";
 import { useAppState } from "../context/AppStateContext";
-import { cn, formatDateTime } from "../lib/utils";
+import { cn, formatDateTime, formatTicketNumber, parseTicketNumberFromCode } from "../lib/utils";
 import type { DrawResultRecord, LanguageCode } from "../types/lottery";
 
 export const ResultsPage: React.FC = () => {
   const { i18n, t } = useTranslation();
   const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
-  const { drawResults } = useAppState();
+  const { drawResults, tickets, winnerDispatches, navigate, platformTitle } = useAppState();
 
   const [filter, setFilter] = useState<"all" | "completed" | "awaiting_draw">("all");
   const [selectedResult, setSelectedResult] = useState<DrawResultRecord | null>(null);
+
+  const dispatchByDrawId = useMemo(() => {
+    const map = new Map<string, (typeof winnerDispatches)[number]>();
+    for (const disp of winnerDispatches) {
+      if (!map.has(disp.drawId) || disp.matchedCustomerTicketId) {
+        map.set(disp.drawId, disp);
+      }
+    }
+    return map;
+  }, [winnerDispatches]);
+
+  const matchedCustomerWins = useMemo(() => {
+    const matches: Array<{
+      draw: DrawResultRecord;
+      ticketCode: string;
+      dispatch?: (typeof winnerDispatches)[number];
+    }> = [];
+    for (const draw of drawResults) {
+      if (draw.status !== "completed") continue;
+      const winNum = parseTicketNumberFromCode(draw.winningTicketCode);
+      const winUpper = draw.winningTicketCode.trim().toUpperCase();
+      const matchedTicket = tickets.find(
+        (tkt) =>
+          tkt.campaignId === draw.campaignId &&
+          ((winNum !== null && tkt.ticketNumber === winNum) ||
+            tkt.ticketCode.trim().toUpperCase() === winUpper)
+      );
+      if (matchedTicket) {
+        matches.push({
+          draw,
+          ticketCode: formatTicketNumber(matchedTicket.ticketNumber),
+          dispatch: dispatchByDrawId.get(draw.id),
+        });
+      }
+    }
+    return matches;
+  }, [drawResults, tickets, dispatchByDrawId]);
 
   const filteredResults = useMemo(() => {
     if (filter === "all") return drawResults;
@@ -44,7 +84,7 @@ export const ResultsPage: React.FC = () => {
           <div className="max-w-2xl space-y-2">
             <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--emerald-700)]">
               <ShieldCheck className="h-4 w-4 text-[var(--emerald-600)]" aria-hidden="true" />
-              <span>{t("brand.name")}</span>
+              <span>{platformTitle[lang]}</span>
             </div>
             <h1 className="text-2xl font-bold text-[var(--navy-900)] sm:text-[32px]">
               {t("results.title")}
@@ -80,10 +120,104 @@ export const ResultsPage: React.FC = () => {
           </div>
         </div>
 
+        {/* Automated Customer Winner Match Banner */}
+        {matchedCustomerWins.length > 0 ? (
+          <section className="space-y-3">
+            {matchedCustomerWins.map(({ draw, ticketCode, dispatch }) => {
+              const channelsLabel = (dispatch?.channels || ["sms"])
+                .map((c) =>
+                  c === "sms" ? t("results.smsChannelLabel") : t("results.emailChannelLabel")
+                )
+                .join(" & ");
+              return (
+                <div
+                  key={draw.id}
+                  role="status"
+                  className="rounded-[14px] border border-[var(--emerald-600)]/40 bg-white p-5 shadow-sm space-y-3"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3">
+                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-[var(--emerald-100)] text-[var(--emerald-700)]">
+                        <BellRing className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <div className="space-y-1">
+                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--emerald-700)]">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{t("results.autoAlertBadge")}</span>
+                        </div>
+                        <h2 className="text-lg font-bold text-[var(--navy-900)]">
+                          {t("results.winnerMatchBannerTitle", { code: ticketCode })}
+                        </h2>
+                        <p className="text-sm text-[var(--text-muted)]">
+                          {t("results.winnerMatchBannerSubtitle", { channels: channelsLabel })}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setSelectedResult(draw)}
+                      >
+                        {t("results.viewDetails")}
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => navigate({ name: "customer-dashboard" })}
+                      >
+                        {t("results.viewMyTicketsCta")}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {dispatch ? (
+                    <div className="grid grid-cols-1 gap-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3.5 text-xs sm:grid-cols-2">
+                      {dispatch.smsMessage ? (
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 font-semibold text-[var(--navy-900)]">
+                            <MessageSquareText className="h-3.5 w-3.5 text-[var(--emerald-600)]" aria-hidden="true" />
+                            <span>
+                              {t("results.smsPreviewLabel")} ({dispatch.recipientPhone})
+                            </span>
+                          </div>
+                          <p className="text-[var(--text-muted)] leading-relaxed">
+                            {dispatch.smsMessage}
+                          </p>
+                        </div>
+                      ) : null}
+                      {dispatch.emailSubject ? (
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 font-semibold text-[var(--navy-900)]">
+                            <Mail className="h-3.5 w-3.5 text-[var(--navy-700)]" aria-hidden="true" />
+                            <span>
+                              {t("results.emailSubjectLabel")} ({dispatch.recipientEmail})
+                            </span>
+                          </div>
+                          <p className="text-[var(--text-muted)] leading-relaxed">
+                            {dispatch.emailSubject}
+                          </p>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </section>
+        ) : null}
+
         {/* Visual Winner & Draw Cards Grid */}
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {filteredResults.map((row) => {
             const isCompleted = row.status === "completed";
+            const dispatch = dispatchByDrawId.get(row.id);
+            const dispatchChannels = (dispatch?.channels || ["sms"])
+              .map((c) =>
+                c === "sms" ? t("results.smsChannelLabel") : t("results.emailChannelLabel")
+              )
+              .join(" & ");
             return (
               <article
                 key={row.id}
@@ -168,6 +302,16 @@ export const ResultsPage: React.FC = () => {
                           {formatDateTime(row.drawTimestampUtc, lang)}
                         </span>
                       </div>
+                      {isCompleted ? (
+                        <div className="flex items-center justify-between gap-2 pt-1 text-[11px] font-medium text-[var(--emerald-700)]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <BellRing className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>
+                              {t("results.autoAlertSentNote", { channels: dispatchChannels })}
+                            </span>
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 
@@ -310,6 +454,51 @@ export const ResultsPage: React.FC = () => {
                     {selectedResult.handoverSummary[lang]}
                   </p>
                 </div>
+              ) : null}
+
+              {selectedResult.status === "completed" &&
+              dispatchByDrawId.get(selectedResult.id) ? (
+                (() => {
+                  const modalDispatch = dispatchByDrawId.get(selectedResult.id)!;
+                  return (
+                    <div className="space-y-2 rounded-[10px] border border-[var(--emerald-600)]/25 bg-[var(--emerald-100)]/25 p-4 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--emerald-700)]">
+                          <BellRing className="h-4 w-4" aria-hidden="true" />
+                          <span>{t("results.autoAlertSectionTitle")}</span>
+                        </span>
+                        <span className="font-semibold text-[var(--navy-900)]">
+                          {modalDispatch.channels
+                            .map((c) =>
+                              c === "sms"
+                                ? t("results.smsChannelLabel")
+                                : t("results.emailChannelLabel")
+                            )
+                            .join(" + ")}
+                        </span>
+                      </div>
+                      <div className="text-[var(--text-muted)] tabular-nums">
+                        {t("results.recipientLabel")}:{" "}
+                        <span className="font-medium text-[var(--navy-900)]">
+                          {[modalDispatch.recipientPhone, modalDispatch.recipientEmail]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </div>
+                      {modalDispatch.smsMessage ? (
+                        <p className="rounded-[6px] border border-[var(--border)] bg-white p-2.5 text-[var(--navy-900)] leading-relaxed">
+                          {modalDispatch.smsMessage}
+                        </p>
+                      ) : null}
+                      {modalDispatch.emailSubject ? (
+                        <p className="rounded-[6px] border border-[var(--border)] bg-white p-2.5 text-[var(--navy-900)] leading-relaxed">
+                          <strong>{t("results.emailSubjectLabel")}:</strong>{" "}
+                          {modalDispatch.emailSubject}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })()
               ) : null}
 
               <div className="flex flex-wrap items-center justify-end gap-2">

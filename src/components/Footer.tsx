@@ -1,11 +1,13 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useAppState } from "../context/AppStateContext";
+import type { LanguageCode } from "../types/lottery";
 import { BrandLogo } from "./BrandLogo";
 
 export const Footer: React.FC = () => {
-  const { t } = useTranslation();
-  const { navigate, organizersFeatureEnabled } = useAppState();
+  const { i18n, t } = useTranslation();
+  const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
+  const { navigate, organizersFeatureEnabled, platformTitle } = useAppState();
 
   return (
     <footer className="border-t border-white/15 bg-[var(--navy-900)] text-white">
@@ -14,7 +16,7 @@ export const Footer: React.FC = () => {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <div className="flex items-center gap-2 shrink-0">
               <BrandLogo size="sm" tone="gold" />
-              <span className="text-sm font-bold">{t("brand.name")}</span>
+              <span className="text-sm font-bold">{platformTitle[lang]}</span>
             </div>
             <p className="text-xs text-white/80 leading-relaxed">
               {t("footer.about")}
@@ -55,7 +57,9 @@ export const Footer: React.FC = () => {
         </div>
 
         <div className="flex flex-col gap-1 border-t border-white/15 pt-2 text-[11px] text-white/75 sm:flex-row sm:items-center sm:justify-between">
-          <span>{t("footer.copyright")}</span>
+          <span>
+            {t("footer.copyright").replace(/Dink Lottery|ድንቅ ሎተሪ/g, platformTitle[lang])}
+          </span>
           <span>{t("footer.contact")}</span>
         </div>
       </div>

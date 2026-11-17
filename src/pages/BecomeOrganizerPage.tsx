@@ -13,11 +13,12 @@ import { FileUpload } from "../components/FileUpload";
 import { Button } from "../components/ui/Button";
 import { useAppState } from "../context/AppStateContext";
 import { cn, formatETB } from "../lib/utils";
-import type { StoreLicenseDocument } from "../types/lottery";
+import type { LanguageCode, StoreLicenseDocument } from "../types/lottery";
 
 export const BecomeOrganizerPage: React.FC = () => {
-  const { t } = useTranslation();
-  const { serverNowMs, submitStoreApplication, navigate } = useAppState();
+  const { i18n, t } = useTranslation();
+  const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
+  const { serverNowMs, submitStoreApplication, navigate, platformTitle } = useAppState();
 
   const plans = [
     {
@@ -144,7 +145,7 @@ export const BecomeOrganizerPage: React.FC = () => {
             <div className="inline-flex items-center gap-2.5">
               <BrandLogo size="md" tone="gold" />
               <span className="text-sm font-semibold text-[var(--gold-100)]">
-                {t("brand.name")}
+                {platformTitle[lang]}
               </span>
             </div>
             <h1 className="text-3xl font-bold leading-tight text-white sm:text-[42px]">

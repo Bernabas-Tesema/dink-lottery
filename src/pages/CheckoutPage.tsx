@@ -30,7 +30,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 }) => {
   const { i18n, t } = useTranslation();
   const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
-  const { campaigns, session, navigate, completeChapaOrder } = useAppState();
+  const { campaigns, session, navigate, completeChapaOrder, platformTitle } = useAppState();
 
   const campaign =
     campaigns.find((c) => c.id === campaignId) || campaigns[0];
@@ -77,7 +77,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     if (outcome === "paid") {
       toast.success(
         res.order.smsMessage
-          ? `${res.order.smsSender || "Dink Lottery"}: ${res.order.smsMessage}`
+          ? `${res.order.smsSender || platformTitle.en}: ${res.order.smsMessage}`
           : t("checkout.confirmedTitle")
       );
     } else if (outcome === "pending") {
@@ -293,7 +293,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <span>
                       {t("checkout.smsSenderLabel")}:{" "}
                       <strong className="text-[var(--navy-900)]">
-                        {outcomeOrder.smsSender || "Dink Lottery"}
+                        {outcomeOrder.smsSender || platformTitle.en}
                       </strong>
                     </span>
                     <span className="tabular-nums">

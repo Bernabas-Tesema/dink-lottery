@@ -3,13 +3,15 @@ import { Menu, User, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAppState } from "../context/AppStateContext";
 import { cn, formatPhoneDisplay } from "../lib/utils";
+import type { LanguageCode } from "../types/lottery";
 import { BrandLogo } from "./BrandLogo";
 import { LanguageSelector } from "./LanguageSelector";
 import { Button } from "./ui/Button";
 
 export const Header: React.FC = () => {
-  const { t } = useTranslation();
-  const { route, navigate, session, logout, organizersFeatureEnabled } = useAppState();
+  const { i18n, t } = useTranslation();
+  const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
+  const { route, navigate, session, logout, organizersFeatureEnabled, platformTitle } = useAppState();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
@@ -88,7 +90,7 @@ export const Header: React.FC = () => {
           >
             <BrandLogo size="md" tone="gold" />
             <span className="text-lg font-bold tracking-tight text-white">
-              {t("brand.name")}
+              {platformTitle[lang]}
             </span>
           </button>
 
