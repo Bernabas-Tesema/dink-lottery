@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BellRing, Mail, MessageSquareText, QrCode, Ticket } from "lucide-react";
+import { Award, BellRing, Mail, MessageSquareText, QrCode, Ticket } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
@@ -15,7 +15,13 @@ import {
 } from "../components/ui/Dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/Tabs";
 import { useAppState } from "../context/AppStateContext";
-import { formatDateTime, formatETB, formatPhoneDisplay, formatTicketNumber } from "../lib/utils";
+import {
+  formatDateTime,
+  formatETB,
+  formatPhoneDisplay,
+  formatTicketNumber,
+  parseTicketNumberFromCode,
+} from "../lib/utils";
 import type { CustomerOrder, CustomerTicket, LanguageCode } from "../types/lottery";
 
 export const CustomerDashboard: React.FC = () => {
@@ -24,6 +30,7 @@ export const CustomerDashboard: React.FC = () => {
   const {
     tickets,
     orders,
+    drawResults,
     notifications,
     notificationPrefs,
     updateNotificationPrefs,
@@ -77,6 +84,25 @@ export const CustomerDashboard: React.FC = () => {
     }
     return Array.from(map.values());
   }, [tickets, lang]);
+
+  const winningTicketIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const draw of drawResults) {
+      if (draw.status !== "completed") continue;
+      const winNum = parseTicketNumberFromCode(draw.winningTicketCode);
+      const winUpper = draw.winningTicketCode.trim().toUpperCase();
+      for (const tkt of tickets) {
+        if (
+          tkt.campaignId === draw.campaignId &&
+          ((winNum !== null && tkt.ticketNumber === winNum) ||
+            tkt.ticketCode.trim().toUpperCase() === winUpper)
+        ) {
+          ids.add(tkt.id);
+        }
+      }
+    }
+    return ids;
+  }, [drawResults, tickets]);
 
   const pendingOrdersCount = orders.filter((o) => o.status === "pending").length;
 
@@ -196,6 +222,7 @@ export const CustomerDashboard: React.FC = () => {
             </TabsTrigger>
             <TabsTrigger value="notifications">
               {t("customerDashboard.tabNotifications")}
+              {notifications.length > 0 ? ` (${notifications.length})` : ""}
             </TabsTrigger>
           </TabsList>
 
@@ -213,7 +240,9 @@ export const CustomerDashboard: React.FC = () => {
                 </Button>
               </div>
             ) : (
-              groupedTickets.map((group) => (
+              groupedTickets.map((group) => {
+                const groupHasWinner = group.items.some((item) => winningTicketIds.has(item.id));
+                return (
                 <section
                   key={group.campaignId}
                   className="rounded-[12px] border border-[var(--border)] bg-white p-5 shadow-sm space-y-4"
@@ -227,31 +256,59 @@ export const CustomerDashboard: React.FC = () => {
                         {group.organizerName} · {t("customerDashboard.tapForQr")}
                       </p>
                     </div>
-                    <StatusBadge status="paid" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      {groupHasWinner ? (
+                        <Button
+                          variant="accent"
+                          size="sm"
+                          onClick={() => navigate({ name: "results" })}
+                        >
+                          <Award className="h-4 w-4" aria-hidden="true" />
+                          <span>{t("card.seeResult")}</span>
+                        </Button>
+                      ) : null}
+                      <StatusBadge status="paid" />
+                    </div>
                   </div>
 
                   {/* Interactive ticket chips opening QR dialog on tap */}
                   <div className="flex flex-wrap gap-2.5">
-                    {group.items.map((tkt) => (
+                    {group.items.map((tkt) => {
+                      const isWinner = winningTicketIds.has(tkt.id);
+                      return (
                       <button
                         key={tkt.id}
                         type="button"
                         onClick={() => setSelectedTicket(tkt)}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg-subtle)] px-3.5 py-2 text-sm font-semibold text-[var(--navy-900)] tabular-nums transition-colors hover:border-[var(--navy-900)] hover:bg-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)]"
+                        className={
+                          isWinner
+                            ? "inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border-2 border-[var(--emerald-600)] bg-[var(--emerald-100)]/60 px-3.5 py-2 text-sm font-semibold text-[var(--navy-900)] tabular-nums transition-colors hover:bg-[var(--emerald-100)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)]"
+                            : "inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg-subtle)] px-3.5 py-2 text-sm font-semibold text-[var(--navy-900)] tabular-nums transition-colors hover:border-[var(--navy-900)] hover:bg-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)]"
+                        }
                       >
-                        <Ticket className="h-4 w-4 text-[var(--emerald-600)]" aria-hidden="true" />
+                        {isWinner ? (
+                          <Award className="h-4 w-4 text-[var(--emerald-700)]" aria-hidden="true" />
+                        ) : (
+                          <Ticket className="h-4 w-4 text-[var(--emerald-600)]" aria-hidden="true" />
+                        )}
                         <span>{formatTicketNumber(tkt.ticketNumber)}</span>
-                        {tkt.ticketCode !== formatTicketNumber(tkt.ticketNumber) ? (
+                        {isWinner ? (
+                          <span className="rounded-full bg-[var(--emerald-600)] px-2 py-0.5 text-[10px] font-bold text-white">
+                            {t("results.winnerLabel")}
+                          </span>
+                        ) : tkt.ticketCode !== formatTicketNumber(tkt.ticketNumber) ? (
                           <span className="text-xs font-normal text-[var(--text-muted)]">
                             {tkt.ticketCode}
                           </span>
                         ) : null}
                         <QrCode className="h-4 w-4 text-[var(--navy-700)]" aria-hidden="true" />
                       </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
-              ))
+                );
+              })
             )}
           </TabsContent>
 

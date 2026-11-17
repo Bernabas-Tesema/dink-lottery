@@ -1109,7 +1109,7 @@ export const AdminDashboard: React.FC = () => {
               <p className="text-xs text-[var(--text-muted)]">
                 {organizersFeatureEnabled
                   ? t("adminDashboard.organizersOnHint")
-                  : t("adminDashboard.organizersOffHint")}
+                  : t("adminDashboard.organizersOffHint").replace(/Dink Lottery|ድንቅ ሎተሪ/g, platformTitle[lang])}
               </p>
             </div>
           </div>
@@ -1459,7 +1459,9 @@ export const AdminDashboard: React.FC = () => {
       <Dialog open={newCampaignOpen} onOpenChange={setNewCampaignOpen}>
         <DialogContent closeLabel={t("storeDashboard.cancel")} className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{t("adminDashboard.newPlatformModalTitle")}</DialogTitle>
+            <DialogTitle>
+              {t("adminDashboard.newPlatformModalTitle").replace(/Dink Lottery|ድንቅ ሎተሪ/g, platformTitle[lang])}
+            </DialogTitle>
             <DialogDescription>{platformTitle[lang]}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreatePlatformCampaign} className="space-y-4 pt-2">

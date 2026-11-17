@@ -1210,6 +1210,30 @@ class CustomerNotificationPrefsView(APIView):
         })
 
 
+class CustomerDashboardDataView(APIView):
+    """Returns authenticated customer's tickets, orders, and notifications using composite indexes."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        tickets = (
+            Ticket.objects.filter(owner=request.user)
+            .select_related("campaign", "order")
+            .order_by("-purchased_at")
+            .values("id", "ticket_code", "ticket_number", "campaign_id", "campaign__title_en", "campaign__title_am", "qr_payload", "purchased_at")
+        )
+        orders = (
+            Order.objects.filter(user=request.user)
+            .select_related("campaign")
+            .order_by("-created_at")
+            .values("id", "order_reference", "chapa_reference", "campaign_id", "ticket_numbers", "total_etb", "status", "sms_message", "created_at")
+        )
+        notifications = list(
+            request.user.notifications.order_by("-sent_at_utc")
+            .values("id", "channel", "title_en", "title_am", "body_en", "body_am", "read", "sent_at_utc")[:50]
+        )
+        return Response({"tickets": list(tickets), "orders": list(orders), "notifications": notifications})
+
+
 class PublicOrganizerDetailView(generics.RetrieveAPIView):
     permission_classes = [IsOrganizersFeatureEnabled]
     serializer_class = PublicOrganizerSerializer
@@ -1246,6 +1270,25 @@ class StoreEquipmentCampaignListCreateView(generics.ListCreateAPIView):
         )
 
 
+class StoreEquipmentCampaignUpdateView(APIView):
+    """Allows approved Store Owners to edit their own draw's title, max tickets, close time, image, or TikTok URL."""
+    permission_classes = [IsApprovedStoreOwner]
+
+    def patch(self, request, campaign_id):
+        campaign = get_object_or_404(Campaign, pk=campaign_id, store=request.user.store)
+        for field in ["title_en", "title_am", "total_tickets", "ends_at_utc", "tiktok_url", "equipment_image"]:
+            if field in request.data:
+                setattr(campaign, field, request.data[field])
+        campaign.save()
+        DrawResult.objects.filter(campaign=campaign).update(
+            title_en=campaign.title_en,
+            title_am=campaign.title_am,
+            tiktok_url=campaign.tiktok_url,
+        )
+        cache.delete("public_marketplace_default")
+        return Response(InternalCampaignSerializer(campaign).data)
+
+
 class AdminPlatformSettingsView(APIView):
     """Admin switches Organizers ON/OFF and updates global Lottery Platform Title (en/am)."""
     permission_classes = [IsAdminRole]
@@ -1262,6 +1305,7 @@ class AdminPlatformSettingsView(APIView):
         if "platform_title_am" in request.data:
             setting.platform_title_am = str(request.data["platform_title_am"]).strip() or setting.platform_title_en
         setting.save()
+        cache.delete("public_marketplace_default")
         return Response(PlatformSettingSerializer(setting).data)
 
 
@@ -1280,6 +1324,7 @@ class AdminCampaignUpdateView(APIView):
             title_am=campaign.title_am,
             tiktok_url=campaign.tiktok_url,
         )
+        cache.delete("public_marketplace_default")
         return Response(InternalCampaignSerializer(campaign).data)
 
 
@@ -1394,11 +1439,13 @@ urlpatterns = [
     path("results/", views.PublicAndAdminDrawResultView.as_view(), name="draw-results"),
 
     # Customer routes
+    path("customer/dashboard/", views.CustomerDashboardDataView.as_view(), name="customer-dashboard"),
     path("customer/notifications/preferences/", views.CustomerNotificationPrefsView.as_view(), name="customer-notification-prefs"),
 
     # Store Owner routes
     path("store/profile/", views.StoreBannerSocialUpdateView.as_view(), name="store-banner-social"),
     path("store/campaigns/", views.StoreEquipmentCampaignListCreateView.as_view(), name="store-campaigns"),
+    path("store/campaigns/<int:campaign_id>/", views.StoreEquipmentCampaignUpdateView.as_view(), name="store-campaign-update"),
 
     # Admin routes
     path("admin/platform-settings/", views.AdminPlatformSettingsView.as_view(), name="admin-platform-settings"),

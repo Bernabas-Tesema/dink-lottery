@@ -19,7 +19,7 @@ export const Footer: React.FC = () => {
               <span className="text-sm font-bold">{platformTitle[lang]}</span>
             </div>
             <p className="text-xs text-white/80 leading-relaxed">
-              {t("footer.about")}
+              {t("footer.about").replace(/Dink Lottery|ድንቅ ሎተሪ/g, platformTitle[lang])}
             </p>
           </div>
 

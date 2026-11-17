@@ -126,7 +126,7 @@ export const HomePage: React.FC = () => {
               {t("marketplace.sectionTitle")}
             </h2>
             <p className="max-w-2xl text-sm text-[var(--text-muted)] sm:text-base">
-              {t("marketplace.sectionSubtitle")}
+              {t("marketplace.sectionSubtitle").replace(/Dink Lottery|ድንቅ ሎተሪ/g, platformTitle[lang])}
             </p>
           </div>
 

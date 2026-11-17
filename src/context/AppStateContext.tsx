@@ -1228,17 +1228,22 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     if (cleanTitleEn) {
+      const updatedTitle = {
+        en: cleanTitleEn,
+        am: cleanTitleAm || cleanTitleEn,
+      };
       setTickets((prev) =>
         prev.map((tkt) =>
           tkt.campaignId === campaignId
-            ? {
-                ...tkt,
-                campaignTitle: {
-                  en: cleanTitleEn,
-                  am: cleanTitleAm || cleanTitleEn,
-                },
-              }
+            ? { ...tkt, campaignTitle: updatedTitle }
             : tkt
+        )
+      );
+      setOrders((prev) =>
+        prev.map((ord) =>
+          ord.campaignId === campaignId
+            ? { ...ord, campaignTitle: updatedTitle }
+            : ord
         )
       );
     }
