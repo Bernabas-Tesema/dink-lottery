@@ -221,11 +221,39 @@ export interface AppNotification {
   kind: "info" | "success" | "warning";
 }
 
+export interface WinnerNotificationPreferences {
+  smsEnabled: boolean;
+  emailEnabled: boolean;
+  email: string;
+  phoneE164: string;
+}
+
+export interface WinnerNotificationDispatch {
+  id: string;
+  drawId: string;
+  campaignId: string;
+  campaignTitle: BilingualText;
+  ticketNumber: number | null;
+  ticketCode: string;
+  smsCode: string;
+  winnerName: string;
+  recipientPhone?: string;
+  recipientEmail?: string;
+  channels: Array<"sms" | "email">;
+  smsMessage?: string;
+  emailSubject?: string;
+  emailBody?: string;
+  dispatchedAtUtc: string;
+  matchedCustomerTicketId?: string;
+  status: "sent";
+}
+
 export interface AuthSession {
   isAuthenticated: boolean;
   role: UserRole;
   fullName: string;
   phoneE164: string;
+  email?: string;
   phoneVerified: boolean;
   storeId?: string;
 }

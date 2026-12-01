@@ -96,6 +96,8 @@ export const StoreOwnerDashboard: React.FC = () => {
 
   // Edit existing store campaign settings modal state
   const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(null);
+  const [editTitleEn, setEditTitleEn] = useState("");
+  const [editTitleAm, setEditTitleAm] = useState("");
   const [editTotalTickets, setEditTotalTickets] = useState("");
   const [editClosingLocal, setEditClosingLocal] = useState("");
   const [editTiktokUrl, setEditTiktokUrl] = useState("");
@@ -151,6 +153,8 @@ export const StoreOwnerDashboard: React.FC = () => {
 
   const openEditCampaignModal = (cmp: Campaign) => {
     setEditingCampaign(cmp);
+    setEditTitleEn(cmp.title.en);
+    setEditTitleAm(cmp.title.am);
     setEditTotalTickets(String(cmp.totalTickets));
     setEditClosingLocal(toLocalDateTimeInput(cmp.endsAtUtc));
     setEditTiktokUrl(cmp.tiktokUrl || "");
@@ -162,6 +166,8 @@ export const StoreOwnerDashboard: React.FC = () => {
     if (!editingCampaign) return;
     updateCampaignSettings({
       campaignId: editingCampaign.id,
+      titleEn: editTitleEn.trim() || editingCampaign.title.en,
+      titleAm: editTitleAm.trim() || editTitleEn.trim() || editingCampaign.title.am,
       totalTickets: Number(editTotalTickets) || editingCampaign.totalTickets,
       endsAtUtc: editClosingLocal
         ? new Date(editClosingLocal).toISOString()
@@ -1001,6 +1007,40 @@ export const StoreOwnerDashboard: React.FC = () => {
                 <DialogTitle>{t("adminDashboard.editModalTitle")}</DialogTitle>
                 <DialogDescription>{editingCampaign.title[lang]}</DialogDescription>
               </DialogHeader>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="store-edit-title-en"
+                    className="block text-xs font-medium text-[var(--navy-900)]"
+                  >
+                    {t("storeDashboard.campaignTitleEn")}
+                  </label>
+                  <input
+                    id="store-edit-title-en"
+                    type="text"
+                    required
+                    value={editTitleEn}
+                    onChange={(e) => setEditTitleEn(e.target.value)}
+                    className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="store-edit-title-am"
+                    className="block text-xs font-medium text-[var(--navy-900)]"
+                  >
+                    {t("storeDashboard.campaignTitleAm")}
+                  </label>
+                  <input
+                    id="store-edit-title-am"
+                    type="text"
+                    value={editTitleAm}
+                    onChange={(e) => setEditTitleAm(e.target.value)}
+                    className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+                  />
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">

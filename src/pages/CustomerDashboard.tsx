@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from "react";
-import { QrCode, Ticket } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Award, BellRing, Mail, MessageSquareText, QrCode, Ticket } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { QRCodeSVG } from "qrcode.react";
+import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "../components/DataTable";
 import { StatusBadge } from "../components/StatusBadge";
 import { Button } from "../components/ui/Button";
@@ -14,14 +15,48 @@ import {
 } from "../components/ui/Dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/Tabs";
 import { useAppState } from "../context/AppStateContext";
-import { formatDateTime, formatETB, formatPhoneDisplay, formatTicketNumber } from "../lib/utils";
+import {
+  formatDateTime,
+  formatETB,
+  formatPhoneDisplay,
+  formatTicketNumber,
+  parseTicketNumberFromCode,
+} from "../lib/utils";
 import type { CustomerOrder, CustomerTicket, LanguageCode } from "../types/lottery";
 
 export const CustomerDashboard: React.FC = () => {
   const { i18n, t } = useTranslation();
   const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
-  const { tickets, orders, notifications, session, navigate } = useAppState();
+  const {
+    tickets,
+    orders,
+    drawResults,
+    notifications,
+    notificationPrefs,
+    updateNotificationPrefs,
+    session,
+    navigate,
+  } = useAppState();
   const [selectedTicket, setSelectedTicket] = useState<CustomerTicket | null>(null);
+  const [alertEmail, setAlertEmail] = useState(notificationPrefs.email);
+  const [alertSmsEnabled, setAlertSmsEnabled] = useState(notificationPrefs.smsEnabled);
+  const [alertEmailEnabled, setAlertEmailEnabled] = useState(notificationPrefs.emailEnabled);
+
+  useEffect(() => {
+    setAlertEmail(notificationPrefs.email);
+    setAlertSmsEnabled(notificationPrefs.smsEnabled);
+    setAlertEmailEnabled(notificationPrefs.emailEnabled);
+  }, [notificationPrefs]);
+
+  const handleSaveAlertPrefs = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateNotificationPrefs({
+      smsEnabled: alertSmsEnabled,
+      emailEnabled: alertEmailEnabled,
+      email: alertEmail.trim(),
+    });
+    toast.success(t("customerDashboard.alertSavedToast"));
+  };
 
   const groupedTickets = useMemo(() => {
     const map = new Map<
@@ -49,6 +84,25 @@ export const CustomerDashboard: React.FC = () => {
     }
     return Array.from(map.values());
   }, [tickets, lang]);
+
+  const winningTicketIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const draw of drawResults) {
+      if (draw.status !== "completed") continue;
+      const winNum = parseTicketNumberFromCode(draw.winningTicketCode);
+      const winUpper = draw.winningTicketCode.trim().toUpperCase();
+      for (const tkt of tickets) {
+        if (
+          tkt.campaignId === draw.campaignId &&
+          ((winNum !== null && tkt.ticketNumber === winNum) ||
+            tkt.ticketCode.trim().toUpperCase() === winUpper)
+        ) {
+          ids.add(tkt.id);
+        }
+      }
+    }
+    return ids;
+  }, [drawResults, tickets]);
 
   const pendingOrdersCount = orders.filter((o) => o.status === "pending").length;
 
@@ -168,6 +222,7 @@ export const CustomerDashboard: React.FC = () => {
             </TabsTrigger>
             <TabsTrigger value="notifications">
               {t("customerDashboard.tabNotifications")}
+              {notifications.length > 0 ? ` (${notifications.length})` : ""}
             </TabsTrigger>
           </TabsList>
 
@@ -185,7 +240,9 @@ export const CustomerDashboard: React.FC = () => {
                 </Button>
               </div>
             ) : (
-              groupedTickets.map((group) => (
+              groupedTickets.map((group) => {
+                const groupHasWinner = group.items.some((item) => winningTicketIds.has(item.id));
+                return (
                 <section
                   key={group.campaignId}
                   className="rounded-[12px] border border-[var(--border)] bg-white p-5 shadow-sm space-y-4"
@@ -199,31 +256,59 @@ export const CustomerDashboard: React.FC = () => {
                         {group.organizerName} · {t("customerDashboard.tapForQr")}
                       </p>
                     </div>
-                    <StatusBadge status="paid" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      {groupHasWinner ? (
+                        <Button
+                          variant="accent"
+                          size="sm"
+                          onClick={() => navigate({ name: "results" })}
+                        >
+                          <Award className="h-4 w-4" aria-hidden="true" />
+                          <span>{t("card.seeResult")}</span>
+                        </Button>
+                      ) : null}
+                      <StatusBadge status="paid" />
+                    </div>
                   </div>
 
                   {/* Interactive ticket chips opening QR dialog on tap */}
                   <div className="flex flex-wrap gap-2.5">
-                    {group.items.map((tkt) => (
+                    {group.items.map((tkt) => {
+                      const isWinner = winningTicketIds.has(tkt.id);
+                      return (
                       <button
                         key={tkt.id}
                         type="button"
                         onClick={() => setSelectedTicket(tkt)}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg-subtle)] px-3.5 py-2 text-sm font-semibold text-[var(--navy-900)] tabular-nums transition-colors hover:border-[var(--navy-900)] hover:bg-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)]"
+                        className={
+                          isWinner
+                            ? "inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border-2 border-[var(--emerald-600)] bg-[var(--emerald-100)]/60 px-3.5 py-2 text-sm font-semibold text-[var(--navy-900)] tabular-nums transition-colors hover:bg-[var(--emerald-100)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)]"
+                            : "inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg-subtle)] px-3.5 py-2 text-sm font-semibold text-[var(--navy-900)] tabular-nums transition-colors hover:border-[var(--navy-900)] hover:bg-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)]"
+                        }
                       >
-                        <Ticket className="h-4 w-4 text-[var(--emerald-600)]" aria-hidden="true" />
+                        {isWinner ? (
+                          <Award className="h-4 w-4 text-[var(--emerald-700)]" aria-hidden="true" />
+                        ) : (
+                          <Ticket className="h-4 w-4 text-[var(--emerald-600)]" aria-hidden="true" />
+                        )}
                         <span>{formatTicketNumber(tkt.ticketNumber)}</span>
-                        {tkt.ticketCode !== formatTicketNumber(tkt.ticketNumber) ? (
+                        {isWinner ? (
+                          <span className="rounded-full bg-[var(--emerald-600)] px-2 py-0.5 text-[10px] font-bold text-white">
+                            {t("results.winnerLabel")}
+                          </span>
+                        ) : tkt.ticketCode !== formatTicketNumber(tkt.ticketNumber) ? (
                           <span className="text-xs font-normal text-[var(--text-muted)]">
                             {tkt.ticketCode}
                           </span>
                         ) : null}
                         <QrCode className="h-4 w-4 text-[var(--navy-700)]" aria-hidden="true" />
                       </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
-              ))
+                );
+              })
             )}
           </TabsContent>
 
@@ -236,7 +321,77 @@ export const CustomerDashboard: React.FC = () => {
             />
           </TabsContent>
 
-          <TabsContent value="notifications" className="space-y-3">
+          <TabsContent value="notifications" className="space-y-4">
+            {/* Automated Winner Alert Preferences */}
+            <form
+              onSubmit={handleSaveAlertPrefs}
+              className="rounded-[12px] border border-[var(--border)] bg-white p-5 shadow-sm space-y-4"
+            >
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--emerald-100)] text-[var(--emerald-700)]">
+                  <BellRing className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold text-[var(--navy-900)]">
+                    {t("customerDashboard.alertPrefsTitle")}
+                  </h2>
+                  <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                    {t("customerDashboard.alertPrefsSubtitle")}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm cursor-pointer">
+                  <span className="inline-flex items-center gap-2 font-medium text-[var(--navy-900)]">
+                    <MessageSquareText className="h-4 w-4 text-[var(--emerald-600)]" aria-hidden="true" />
+                    <span>{t("customerDashboard.alertSmsToggle")}</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={alertSmsEnabled}
+                    onChange={(e) => setAlertSmsEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--navy-900)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm cursor-pointer">
+                  <span className="inline-flex items-center gap-2 font-medium text-[var(--navy-900)]">
+                    <Mail className="h-4 w-4 text-[var(--navy-700)]" aria-hidden="true" />
+                    <span>{t("customerDashboard.alertEmailToggle")}</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={alertEmailEnabled}
+                    onChange={(e) => setAlertEmailEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--navy-900)]"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1 space-y-1.5">
+                  <label
+                    htmlFor="cust-alert-email"
+                    className="block text-xs font-medium text-[var(--navy-900)]"
+                  >
+                    {t("customerDashboard.alertEmailLabel")}
+                  </label>
+                  <input
+                    id="cust-alert-email"
+                    type="email"
+                    value={alertEmail}
+                    onChange={(e) => setAlertEmail(e.target.value)}
+                    placeholder={t("customerDashboard.alertEmailPlaceholder")}
+                    className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+                  />
+                </div>
+                <Button type="submit" variant="primary" className="shrink-0">
+                  {t("customerDashboard.alertSaveBtn")}
+                </Button>
+              </div>
+            </form>
+
             {notifications.map((n) => (
               <div
                 key={n.id}

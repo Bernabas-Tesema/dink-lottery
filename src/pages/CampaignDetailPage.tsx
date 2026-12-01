@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  Award,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -32,6 +33,7 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
   const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
   const {
     campaigns,
+    drawResults,
     stores,
     organizersFeatureEnabled,
     serverNowMs,
@@ -76,10 +78,20 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
     session.role === "admin" ||
     (session.role === "store_owner" && session.storeId === campaign.storeId);
 
+  const isTimeClosed = new Date(campaign.endsAtUtc).getTime() <= serverNowMs;
+  const isCampaignClosed =
+    campaign.status === "closed" ||
+    campaign.status === "completed" ||
+    isTimeClosed;
   const isLicenseBlocked =
-    campaign.organizerLicenseStatus === "expired" ||
-    campaign.organizerLicenseStatus === "revoked" ||
-    campaign.status === "closed";
+    !isCampaignClosed &&
+    (campaign.organizerLicenseStatus === "expired" ||
+      campaign.organizerLicenseStatus === "revoked");
+  const isSalesUnavailable = isCampaignClosed || isLicenseBlocked;
+  const matchingDrawResult = useMemo(
+    () => drawResults.find((r) => r.campaignId === campaign.id),
+    [drawResults, campaign.id]
+  );
 
   const remainingTickets = Math.max(1, totalTickets - campaign.confirmedTickets);
   const maxAutoQuantity = Math.min(10, remainingTickets);
@@ -137,7 +149,7 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
   };
 
   const handleBuyTickets = () => {
-    if (isLicenseBlocked || effectiveCount <= 0) return;
+    if (isSalesUnavailable || effectiveCount <= 0) return;
     const intent = {
       campaignId: campaign.id,
       ticketNumbers: allocationMode === "manual" ? pickedNumbers : [],
@@ -277,11 +289,19 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge
-                        status={isLicenseBlocked ? "expired" : "licenseVerified"}
+                        status={
+                          isCampaignClosed
+                            ? "closed"
+                            : isLicenseBlocked
+                              ? "expired"
+                              : "licenseVerified"
+                        }
                         label={
-                          isLicenseBlocked
-                            ? t("status.expired")
-                            : t("status.licenseVerified")
+                          isCampaignClosed
+                            ? t("status.closed")
+                            : isLicenseBlocked
+                              ? t("status.expired")
+                              : t("status.licenseVerified")
                         }
                       />
                       {organizersFeatureEnabled ? (
@@ -391,11 +411,19 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
                 </span>
               )}
               <StatusBadge
-                status={isLicenseBlocked ? "expired" : "licenseVerified"}
+                status={
+                  isCampaignClosed
+                    ? "closed"
+                    : isLicenseBlocked
+                      ? "expired"
+                      : "licenseVerified"
+                }
                 label={
-                  isLicenseBlocked
-                    ? t("status.expired")
-                    : t("status.licenseVerified")
+                  isCampaignClosed
+                    ? t("status.closed")
+                    : isLicenseBlocked
+                      ? t("status.expired")
+                      : t("status.licenseVerified")
                 }
               />
             </div>
@@ -404,7 +432,43 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
               {campaign.title[lang]}
             </h1>
 
-            {isLicenseBlocked ? (
+            {isCampaignClosed ? (
+              <div className="space-y-3 rounded-[10px] border border-[var(--navy-900)]/15 bg-[var(--bg-subtle)] p-4">
+                <div className="flex items-start gap-2.5">
+                  <Award className="mt-0.5 h-5 w-5 shrink-0 text-[var(--gold-700)]" aria-hidden="true" />
+                  <div className="space-y-1">
+                    <div className="text-sm font-bold text-[var(--navy-900)]">
+                      {t("campaignDetail.closedResultTitle")}
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                      {t("campaignDetail.closedResultBody")}
+                    </p>
+                  </div>
+                </div>
+                {matchingDrawResult && matchingDrawResult.status === "completed" ? (
+                  <div className="flex items-center justify-between gap-3 rounded-[8px] border border-[var(--emerald-600)]/25 bg-white px-3 py-2 text-xs">
+                    <span className="text-[var(--text-muted)]">
+                      {t("campaignDetail.winningTicketLabel")}
+                    </span>
+                    <span className="font-bold text-[var(--emerald-700)] tabular-nums">
+                      {matchingDrawResult.winningTicketCode}
+                      {matchingDrawResult.winnerName
+                        ? ` · ${matchingDrawResult.winnerName}`
+                        : ""}
+                    </span>
+                  </div>
+                ) : null}
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={() => navigate({ name: "results" })}
+                  className="w-full"
+                >
+                  <Award className="h-4 w-4" aria-hidden="true" />
+                  <span>{t("card.seeResult")}</span>
+                </Button>
+              </div>
+            ) : isLicenseBlocked ? (
               <div
                 role="alert"
                 className="flex items-start gap-2.5 rounded-[8px] border border-[var(--danger-600)]/30 bg-[var(--danger-100)]/65 p-3.5 text-sm text-[var(--danger-700)]"
@@ -477,7 +541,7 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
             ) : null}
 
             {/* Ticket Selection Controls */}
-            {!isLicenseBlocked ? (
+            {!isSalesUnavailable ? (
               <div className="space-y-4 border-t border-[var(--border)] pt-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-[var(--navy-900)]">
@@ -691,8 +755,29 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
         </div>
       </div>
 
-      {/* Mobile sticky bottom Buy Tickets bar */}
-      {!isLicenseBlocked ? (
+      {/* Mobile sticky bottom bar */}
+      {isCampaignClosed ? (
+        <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-white/95 px-4 py-2.5 backdrop-blur-sm md:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[var(--navy-900)]">
+                {t("campaignDetail.closedResultTitle")}
+              </div>
+              <div className="text-xs text-[var(--text-muted)] truncate">
+                {t("status.closed")}
+              </div>
+            </div>
+            <Button
+              variant="primary"
+              onClick={() => navigate({ name: "results" })}
+              className="shrink-0"
+            >
+              <Award className="h-4 w-4" aria-hidden="true" />
+              <span>{t("card.seeResult")}</span>
+            </Button>
+          </div>
+        </div>
+      ) : !isSalesUnavailable ? (
         <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-white/95 px-4 py-2.5 backdrop-blur-sm md:hidden">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">

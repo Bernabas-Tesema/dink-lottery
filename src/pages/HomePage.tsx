@@ -24,6 +24,7 @@ export const HomePage: React.FC = () => {
     campaigns,
     categories: dynamicCategories,
     organizersFeatureEnabled,
+    platformTitle,
     searchQuery,
     setSearchQuery,
     categoryFilter,
@@ -37,7 +38,9 @@ export const HomePage: React.FC = () => {
 
   const publicCampaigns = useMemo(() => {
     return campaigns.filter((c) => {
-      if (c.status !== "active" && c.status !== "closed") return false;
+      if (c.status !== "active" && c.status !== "closed" && c.status !== "completed") {
+        return false;
+      }
       if (!organizersFeatureEnabled && c.ownership === "store") return false;
       return true;
     });
@@ -86,7 +89,7 @@ export const HomePage: React.FC = () => {
         <div className="container-marketplace py-7 sm:py-9">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <h1 className="text-[32px] font-bold leading-tight text-white sm:text-[40px]">
-              {t("hero.title")}
+              {platformTitle[lang]}
             </h1>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <Button variant="accent" size="lg" onClick={scrollToCatalogue}>
@@ -123,7 +126,7 @@ export const HomePage: React.FC = () => {
               {t("marketplace.sectionTitle")}
             </h2>
             <p className="max-w-2xl text-sm text-[var(--text-muted)] sm:text-base">
-              {t("marketplace.sectionSubtitle")}
+              {t("marketplace.sectionSubtitle").replace(/Dink Lottery|ድንቅ ሎተሪ/g, platformTitle[lang])}
             </p>
           </div>
 
@@ -168,7 +171,7 @@ export const HomePage: React.FC = () => {
                 {(
                   [
                     { id: "all", label: t("marketplace.ownershipAll") },
-                    { id: "platform", label: t("marketplace.ownershipPlatform") },
+                    { id: "platform", label: platformTitle[lang] },
                     { id: "store", label: t("marketplace.ownershipStore") },
                   ] as const
                 ).map((opt) => (

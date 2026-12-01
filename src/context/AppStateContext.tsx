@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
   INITIAL_AUDIT_LOG,
   INITIAL_CAMPAIGNS,
@@ -11,12 +12,15 @@ import {
 } from "../data/mockMarketplace";
 import {
   buildPaymentSmsConfirmation,
+  buildWinnerNotificationPayload,
   formatPhoneDisplay,
   formatTicketNumber,
+  parseTicketNumberFromCode,
 } from "../lib/utils";
 import type {
   AppNotification,
   AuthSession,
+  BilingualText,
   Campaign,
   CampaignCategory,
   CategoryItem,
@@ -28,6 +32,8 @@ import type {
   OwnershipType,
   SocialLinks,
   UserRole,
+  WinnerNotificationDispatch,
+  WinnerNotificationPreferences,
 } from "../types/lottery";
 
 const INITIAL_CATEGORIES: CategoryItem[] = [
@@ -67,6 +73,8 @@ interface AppStateContextValue {
   campaigns: Campaign[];
   categories: CategoryItem[];
   stores: OrganizerStore[];
+  platformTitle: BilingualText;
+  updatePlatformTitle: (next: { en: string; am?: string }) => void;
   organizersFeatureEnabled: boolean;
   setOrganizersFeatureEnabled: (enabled: boolean) => void;
   searchQuery: string;
@@ -81,6 +89,9 @@ interface AppStateContextValue {
   drawResults: DrawResultRecord[];
   auditLog: LicenseReviewAuditItem[];
   notifications: AppNotification[];
+  notificationPrefs: WinnerNotificationPreferences;
+  updateNotificationPrefs: (prefs: Partial<WinnerNotificationPreferences>) => void;
+  winnerDispatches: WinnerNotificationDispatch[];
   addCategory: (params: { nameEn: string; nameAm?: string }) => CategoryItem;
   completeChapaOrder: (params: {
     campaignId: string;
@@ -118,6 +129,7 @@ interface AppStateContextValue {
     details?: {
       winnerName?: string;
       winnerPhone?: string;
+      winnerEmail?: string;
       winningTicketCode?: string;
       winnerPhoto?: string;
       winnerCityEn?: string;
@@ -139,6 +151,7 @@ interface AppStateContextValue {
     winnerPhoto: string;
     winnerName: string;
     winnerPhone: string;
+    winnerEmail?: string;
     winnerCityEn: string;
     winnerCityAm: string;
     winningTicketCode: string;
@@ -163,6 +176,8 @@ interface AppStateContextValue {
   }) => void;
   updateCampaignSettings: (params: {
     campaignId: string;
+    titleEn?: string;
+    titleAm?: string;
     totalTickets?: number;
     endsAtUtc?: string;
     customImageUrl?: string;
@@ -213,7 +228,45 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [campaigns, setCampaigns] = useState<Campaign[]>(INITIAL_CAMPAIGNS);
   const [categories, setCategories] = useState<CategoryItem[]>(INITIAL_CATEGORIES);
   const [stores, setStores] = useState<OrganizerStore[]>(INITIAL_STORES);
+  const [platformTitle, setPlatformTitle] = useState<BilingualText>({
+    en: "Dink Lottery",
+    am: "ድንቅ ሎተሪ",
+  });
   const [organizersFeatureEnabled, setOrganizersFeatureEnabledState] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (typeof document !== "undefined" && platformTitle.en.trim()) {
+      document.title = platformTitle.en.trim();
+    }
+  }, [platformTitle.en]);
+
+  const updatePlatformTitle: AppStateContextValue["updatePlatformTitle"] = ({ en, am }) => {
+    const cleanEn = en.trim() || "Dink Lottery";
+    const cleanAm = (am ?? en).trim() || "ድንቅ ሎተሪ";
+    const nextTitle: BilingualText = { en: cleanEn, am: cleanAm };
+    setPlatformTitle(nextTitle);
+
+    const platformCampaignIds = new Set(
+      campaigns.filter((c) => c.ownership === "platform").map((c) => c.id)
+    );
+    setCampaigns((prev) =>
+      prev.map((c) =>
+        c.ownership === "platform" ? { ...c, organizerName: nextTitle } : c
+      )
+    );
+    setDrawResults((prev) =>
+      prev.map((d) =>
+        d.ownership === "platform" ? { ...d, organizerName: nextTitle } : d
+      )
+    );
+    setTickets((prev) =>
+      prev.map((tkt) =>
+        platformCampaignIds.has(tkt.campaignId)
+          ? { ...tkt, organizerName: nextTitle }
+          : tkt
+      )
+    );
+  };
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [categoryFilter, setCategoryFilter] = useState<CampaignCategory | "all">("all");
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipType | "all">("all");
@@ -235,6 +288,146 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [drawResults, setDrawResults] = useState<DrawResultRecord[]>(INITIAL_DRAW_RESULTS);
   const [auditLog, setAuditLog] = useState<LicenseReviewAuditItem[]>(INITIAL_AUDIT_LOG);
   const [notifications, setNotifications] = useState<AppNotification[]>(INITIAL_NOTIFICATIONS);
+  const [notificationPrefs, setNotificationPrefs] = useState<WinnerNotificationPreferences>({
+    smsEnabled: true,
+    emailEnabled: true,
+    email: "hanna.kebede@dinklottery.et",
+    phoneE164: "+251911245810",
+  });
+  const [winnerDispatches, setWinnerDispatches] = useState<WinnerNotificationDispatch[]>(() =>
+    INITIAL_DRAW_RESULTS.filter((d) => d.status === "completed").map((d) => {
+      const payload = buildWinnerNotificationPayload({
+        campaignTitleEn: d.campaignTitle.en,
+        campaignTitleAm: d.campaignTitle.am,
+        winnerName: d.winnerName || "Verified Winner",
+        ticketCode: d.winningTicketCode,
+      });
+      return {
+        id: `win-disp-init-${d.id}`,
+        drawId: d.id,
+        campaignId: d.campaignId,
+        campaignTitle: d.campaignTitle,
+        ticketNumber: payload.ticketNumber,
+        ticketCode: payload.normalizedTicketCode,
+        smsCode: payload.smsCode,
+        winnerName: d.winnerName || "Verified Winner",
+        recipientPhone: d.winnerMaskedPhone,
+        channels: ["sms"],
+        smsMessage: payload.smsMessage,
+        dispatchedAtUtc: d.drawTimestampUtc,
+        status: "sent",
+      };
+    })
+  );
+  const dispatchedMatchKeysRef = useRef<Set<string>>(new Set());
+
+  const updateNotificationPrefs: AppStateContextValue["updateNotificationPrefs"] = (next) => {
+    setNotificationPrefs((prev) => ({
+      ...prev,
+      ...next,
+    }));
+  };
+
+  // Automated ticket-to-winner matcher: sends SMS and/or Email whenever a completed result on ResultsPage matches a customer's ticket
+  useEffect(() => {
+    const completedDraws = drawResults.filter((d) => d.status === "completed");
+    const newDispatches: WinnerNotificationDispatch[] = [];
+    const newNotifications: AppNotification[] = [];
+
+    for (const draw of completedDraws) {
+      const winningNum = parseTicketNumberFromCode(draw.winningTicketCode);
+      const drawCodeUpper = draw.winningTicketCode.trim().toUpperCase();
+
+      for (const tkt of tickets) {
+        const isCampaignMatch = tkt.campaignId === draw.campaignId;
+        const isTicketMatch =
+          (winningNum !== null && tkt.ticketNumber === winningNum) ||
+          tkt.ticketCode.trim().toUpperCase() === drawCodeUpper;
+
+        if (!isCampaignMatch || !isTicketMatch) continue;
+
+        const matchKey = `${draw.id}:${tkt.id}`;
+        if (dispatchedMatchKeysRef.current.has(matchKey)) continue;
+        dispatchedMatchKeysRef.current.add(matchKey);
+
+        const activePhone =
+          notificationPrefs.phoneE164.trim() || session.phoneE164 || "+251911245810";
+        const activeEmail = notificationPrefs.email.trim();
+        const channels: Array<"sms" | "email"> = [];
+        if (notificationPrefs.smsEnabled && activePhone) channels.push("sms");
+        if (notificationPrefs.emailEnabled && activeEmail) channels.push("email");
+        if (channels.length === 0) channels.push("sms");
+
+        const payload = buildWinnerNotificationPayload({
+          campaignTitleEn: draw.campaignTitle.en,
+          campaignTitleAm: draw.campaignTitle.am,
+          winnerName: session.fullName || draw.winnerName || "Valued Customer",
+          ticketCode: formatTicketNumber(tkt.ticketNumber),
+          brandName: platformTitle.en,
+        });
+        const nowIso = new Date(serverNowMs).toISOString();
+
+        newDispatches.push({
+          id: `win-disp-${Date.now()}-${tkt.id}`,
+          drawId: draw.id,
+          campaignId: draw.campaignId,
+          campaignTitle: draw.campaignTitle,
+          ticketNumber: tkt.ticketNumber,
+          ticketCode: payload.normalizedTicketCode,
+          smsCode: payload.smsCode,
+          winnerName: session.fullName || draw.winnerName || "Valued Customer",
+          recipientPhone: channels.includes("sms") ? formatPhoneDisplay(activePhone) : undefined,
+          recipientEmail: channels.includes("email") ? activeEmail : undefined,
+          channels,
+          smsMessage: channels.includes("sms") ? payload.smsMessage : undefined,
+          emailSubject: channels.includes("email") ? payload.emailSubject : undefined,
+          emailBody: channels.includes("email") ? payload.emailBody : undefined,
+          dispatchedAtUtc: nowIso,
+          matchedCustomerTicketId: tkt.id,
+          status: "sent",
+        });
+
+        const channelLabelsEn = channels
+          .map((c) => (c === "sms" ? `SMS (${formatPhoneDisplay(activePhone)})` : `Email (${activeEmail})`))
+          .join(" & ");
+        const channelLabelsAm = channels
+          .map((c) => (c === "sms" ? `ኤስኤምኤስ (${formatPhoneDisplay(activePhone)})` : `ኢሜይል (${activeEmail})`))
+          .join(" እና ");
+
+        newNotifications.push({
+          id: `notif-win-${Date.now()}-${tkt.id}`,
+          title: {
+            en: `WINNER ALERT! Ticket ${payload.normalizedTicketCode} won ${draw.campaignTitle.en}`,
+            am: `የአሸናፊ ማሳወቂያ! ቲኬት ${payload.normalizedTicketCode} የ${draw.campaignTitle.am} አሸናፊ ሆኗል`,
+          },
+          body: {
+            en: `Automated notification sent via ${channelLabelsEn}: "${payload.smsMessage}"`,
+            am: `ራስ-ሰር ማሳወቂያ በ${channelLabelsAm} ተልኳል፦ "${payload.smsMessage}"`,
+          },
+          createdAtUtc: nowIso,
+          read: false,
+          kind: "success",
+        });
+
+        toast.success(
+          `Winner alert sent (${channels.map((c) => c.toUpperCase()).join(" + ")}) for ticket ${payload.normalizedTicketCode}!`
+        );
+      }
+    }
+
+    if (newDispatches.length > 0) {
+      setWinnerDispatches((prev) => {
+        const matchedDrawIds = new Set(newDispatches.map((d) => d.drawId));
+        return [
+          ...newDispatches,
+          ...prev.filter((existing) => !matchedDrawIds.has(existing.drawId) || Boolean(existing.matchedCustomerTicketId)),
+        ];
+      });
+    }
+    if (newNotifications.length > 0) {
+      setNotifications((prev) => [...newNotifications, ...prev]);
+    }
+  }, [drawResults, tickets, notificationPrefs, session.fullName, session.phoneE164, serverNowMs, platformTitle.en]);
 
   const addCategory: AppStateContextValue["addCategory"] = ({ nameEn, nameAm }) => {
     const cleanEn = nameEn.trim();
@@ -288,6 +481,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         role: "customer",
         fullName: fullName || "Hanna Kebede",
         phoneE164: phoneE164 || "+251911245810",
+        email: "hanna.kebede@dinklottery.et",
         phoneVerified: true,
       },
       store_owner: {
@@ -295,6 +489,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         role: "store_owner",
         fullName: fullName || "Dawit Mekonnen",
         phoneE164: phoneE164 || "+251911650412",
+        email: "dawit@abyssiniamobility.et",
         phoneVerified: true,
         storeId: "store-abyssinia",
       },
@@ -303,10 +498,16 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         role: "admin",
         fullName: fullName || "Rahel Tesfaye",
         phoneE164: phoneE164 || "+251911000100",
+        email: "rahel@dinklottery.et",
         phoneVerified: true,
       },
     };
     setSession(defaults[role]);
+    setNotificationPrefs((prev) => ({
+      ...prev,
+      phoneE164: defaults[role].phoneE164 || prev.phoneE164,
+      email: defaults[role].email || prev.email,
+    }));
   };
 
   const logout = () => {
@@ -343,7 +544,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const recipientPhone = session.phoneE164 || "+251911245810";
     const smsConfirmation =
-      outcome === "paid" ? buildPaymentSmsConfirmation(assignedNumbers) : null;
+      outcome === "paid"
+        ? buildPaymentSmsConfirmation(assignedNumbers, platformTitle.en)
+        : null;
 
     const totalEtb = assignedNumbers.length * campaign.ticketPriceEtb;
     const newOrder: CustomerOrder = {
@@ -401,7 +604,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           id: `notif-${Date.now()}`,
           title: {
             en: `SMS sent from ${smsConfirmation.sender}`,
-            am: `ከ${smsConfirmation.sender} (ድንቅ ሎተሪ) ኤስኤምኤስ ተልኳል`,
+            am: `ከ${smsConfirmation.sender} (${platformTitle.am}) ኤስኤምኤስ ተልኳል`,
           },
           body: {
             en: `To ${formatPhoneDisplay(recipientPhone)}: "${smsConfirmation.message}" (Chapa ref: ${chapaRef}).`,
@@ -611,20 +814,24 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const authorizeDraw: AppStateContextValue["authorizeDraw"] = (drawId, details) => {
     const targetDraw = drawResults.find((d) => d.id === drawId);
     const nowIso = new Date(serverNowMs).toISOString();
+    const finalWinningCode =
+      details?.winningTicketCode?.trim() ||
+      formatTicketNumber(Math.floor(1 + Math.random() * 999));
+    const finalWinnerName =
+      details?.winnerName?.trim() || targetDraw?.winnerName || "Yohannes Tadesse";
+    const finalMaskedPhone = details?.winnerPhone
+      ? maskPhonePublicly(details.winnerPhone)
+      : "+251 91• ••• •721";
+
     setDrawResults((prev) =>
       prev.map((d) =>
         d.id === drawId
           ? {
               ...d,
               status: "completed",
-              winningTicketCode:
-                details?.winningTicketCode?.trim() ||
-                formatTicketNumber(Math.floor(1 + Math.random() * 999)),
-              winnerMaskedPhone: details?.winnerPhone
-                ? maskPhonePublicly(details.winnerPhone)
-                : "+251 91• ••• •721",
-              winnerName:
-                details?.winnerName?.trim() || d.winnerName || "Yohannes Tadesse",
+              winningTicketCode: finalWinningCode,
+              winnerMaskedPhone: finalMaskedPhone,
+              winnerName: finalWinnerName,
               winnerPhoto:
                 details?.winnerPhoto || d.winnerPhoto || "/images/winner-dawit.webp",
               winnerCity: details?.winnerCityEn
@@ -659,6 +866,38 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           c.id === targetDraw.campaignId ? { ...c, status: "completed" } : c
         )
       );
+
+      const payload = buildWinnerNotificationPayload({
+        campaignTitleEn: targetDraw.campaignTitle.en,
+        campaignTitleAm: targetDraw.campaignTitle.am,
+        winnerName: finalWinnerName,
+        ticketCode: finalWinningCode,
+        brandName: platformTitle.en,
+      });
+      const channels: Array<"sms" | "email"> = ["sms"];
+      if (details?.winnerEmail?.trim()) channels.push("email");
+
+      setWinnerDispatches((prev) => [
+        {
+          id: `win-disp-auth-${Date.now()}`,
+          drawId: targetDraw.id,
+          campaignId: targetDraw.campaignId,
+          campaignTitle: targetDraw.campaignTitle,
+          ticketNumber: payload.ticketNumber,
+          ticketCode: payload.normalizedTicketCode,
+          smsCode: payload.smsCode,
+          winnerName: finalWinnerName,
+          recipientPhone: finalMaskedPhone,
+          recipientEmail: details?.winnerEmail?.trim() || undefined,
+          channels,
+          smsMessage: payload.smsMessage,
+          emailSubject: channels.includes("email") ? payload.emailSubject : undefined,
+          emailBody: channels.includes("email") ? payload.emailBody : undefined,
+          dispatchedAtUtc: nowIso,
+          status: "sent",
+        },
+        ...prev.filter((d) => d.drawId !== targetDraw.id),
+      ]);
     }
   };
 
@@ -674,6 +913,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     winnerPhoto,
     winnerName,
     winnerPhone,
+    winnerEmail,
     winnerCityEn,
     winnerCityAm,
     winningTicketCode,
@@ -682,9 +922,17 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     handoverSummaryAm,
     tiktokUrl,
   }) => {
+    const newDrawId = `draw-adm-${Date.now()}`;
+    const finalCampaignId = campaignId || `cmp-result-${Date.now()}`;
+    const finalWinningCode =
+      winningTicketCode.trim() ||
+      formatTicketNumber(Math.floor(1 + Math.random() * 999));
+    const finalMaskedPhone = maskPhonePublicly(winnerPhone);
+    const finalTimestamp = drawTimestampUtc || new Date(serverNowMs).toISOString();
+
     const newRecord: DrawResultRecord = {
-      id: `draw-adm-${Date.now()}`,
-      campaignId: campaignId || `cmp-result-${Date.now()}`,
+      id: newDrawId,
+      campaignId: finalCampaignId,
       campaignTitle: { en: titleEn.trim(), am: (titleAm || titleEn).trim() },
       organizerName: {
         en: organizerNameEn.trim(),
@@ -710,11 +958,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       },
       tiktokUrl: tiktokUrl?.trim() ? tiktokUrl.trim() : undefined,
       eligibleTicketCount: 0,
-      winningTicketCode:
-        winningTicketCode.trim() ||
-        formatTicketNumber(Math.floor(1 + Math.random() * 999)),
-      winnerMaskedPhone: maskPhonePublicly(winnerPhone),
-      drawTimestampUtc: drawTimestampUtc || new Date(serverNowMs).toISOString(),
+      winningTicketCode: finalWinningCode,
+      winnerMaskedPhone: finalMaskedPhone,
+      drawTimestampUtc: finalTimestamp,
       auditCommitmentHash: `admin-published:${Date.now()}`,
       primaryOperator: session.fullName || "Rahel Tesfaye",
       secondaryApprover: session.fullName || "Rahel Tesfaye",
@@ -722,6 +968,38 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
 
     setDrawResults((prev) => [newRecord, ...prev]);
+
+    const payload = buildWinnerNotificationPayload({
+      campaignTitleEn: newRecord.campaignTitle.en,
+      campaignTitleAm: newRecord.campaignTitle.am,
+      winnerName: newRecord.winnerName || "Verified Winner",
+      ticketCode: finalWinningCode,
+      brandName: platformTitle.en,
+    });
+    const channels: Array<"sms" | "email"> = ["sms"];
+    if (winnerEmail?.trim()) channels.push("email");
+
+    setWinnerDispatches((prev) => [
+      {
+        id: `win-disp-adm-${Date.now()}`,
+        drawId: newDrawId,
+        campaignId: finalCampaignId,
+        campaignTitle: newRecord.campaignTitle,
+        ticketNumber: payload.ticketNumber,
+        ticketCode: payload.normalizedTicketCode,
+        smsCode: payload.smsCode,
+        winnerName: newRecord.winnerName || "Verified Winner",
+        recipientPhone: finalMaskedPhone,
+        recipientEmail: winnerEmail?.trim() || undefined,
+        channels,
+        smsMessage: payload.smsMessage,
+        emailSubject: channels.includes("email") ? payload.emailSubject : undefined,
+        emailBody: channels.includes("email") ? payload.emailBody : undefined,
+        dispatchedAtUtc: new Date(serverNowMs).toISOString(),
+        status: "sent",
+      },
+      ...prev,
+    ]);
 
     if (campaignId) {
       setCampaigns((prev) =>
@@ -837,15 +1115,15 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       slug: `platform-${Date.now()}`,
       storeId: null,
       ownership: "platform",
-      organizerName: { en: "Dink Lottery", am: "ድንቅ ሎተሪ" },
+      organizerName: platformTitle,
       organizerLicenseNumber: "NLA-PLT-2026-001",
       organizerLicenseStatus: "approved",
       title: { en: titleEn, am: titleAm || titleEn },
       category,
       location: { en: "Ethiopia", am: "ኢትዮጵያ" },
       prizeDescription: {
-        en: "Official Dink Lottery verified prize draw with Chapa ETB escrow.",
-        am: "በድንቅ ሎተሪ የተረጋገጠ ይፋዊ የሽልማት ዕጣ።",
+        en: `Official ${platformTitle.en} verified prize draw with Chapa ETB escrow.`,
+        am: `በ${platformTitle.am} የተረጋገጠ ይፋዊ የሽልማት ዕጣ።`,
       },
       prizeValueEtb,
       ticketPriceEtb,
@@ -876,12 +1154,16 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const updateCampaignSettings: AppStateContextValue["updateCampaignSettings"] = ({
     campaignId,
+    titleEn,
+    titleAm,
     totalTickets,
     endsAtUtc,
     customImageUrl,
     tiktokUrl,
   }) => {
     const cleanTiktok = tiktokUrl !== undefined ? tiktokUrl.trim() || undefined : undefined;
+    const cleanTitleEn = titleEn?.trim();
+    const cleanTitleAm = titleAm?.trim();
     let nextDrawIso: string | undefined;
     let nextEndIso: string | undefined;
 
@@ -898,6 +1180,14 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (c.id !== campaignId) return c;
         return {
           ...c,
+          ...(cleanTitleEn
+            ? {
+                title: {
+                  en: cleanTitleEn,
+                  am: cleanTitleAm || cleanTitleEn,
+                },
+              }
+            : {}),
           totalTickets:
             typeof totalTickets === "number" && totalTickets > 0
               ? totalTickets
@@ -911,16 +1201,49 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       })
     );
 
-    if (tiktokUrl !== undefined || customImageUrl !== undefined) {
+    if (
+      cleanTitleEn ||
+      tiktokUrl !== undefined ||
+      customImageUrl !== undefined
+    ) {
       setDrawResults((prev) =>
         prev.map((d) =>
           d.campaignId === campaignId
             ? {
                 ...d,
+                ...(cleanTitleEn
+                  ? {
+                      campaignTitle: {
+                        en: cleanTitleEn,
+                        am: cleanTitleAm || cleanTitleEn,
+                      },
+                    }
+                  : {}),
                 ...(tiktokUrl !== undefined ? { tiktokUrl: cleanTiktok } : {}),
                 ...(customImageUrl ? { prizeImage: customImageUrl } : {}),
               }
             : d
+        )
+      );
+    }
+
+    if (cleanTitleEn) {
+      const updatedTitle = {
+        en: cleanTitleEn,
+        am: cleanTitleAm || cleanTitleEn,
+      };
+      setTickets((prev) =>
+        prev.map((tkt) =>
+          tkt.campaignId === campaignId
+            ? { ...tkt, campaignTitle: updatedTitle }
+            : tkt
+        )
+      );
+      setOrders((prev) =>
+        prev.map((ord) =>
+          ord.campaignId === campaignId
+            ? { ...ord, campaignTitle: updatedTitle }
+            : ord
         )
       );
     }
@@ -1042,6 +1365,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       campaigns,
       categories,
       stores,
+      platformTitle,
+      updatePlatformTitle,
       organizersFeatureEnabled,
       setOrganizersFeatureEnabled,
       searchQuery,
@@ -1056,6 +1381,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       drawResults,
       auditLog,
       notifications,
+      notificationPrefs,
+      updateNotificationPrefs,
+      winnerDispatches,
       addCategory,
       completeChapaOrder,
       reviewStoreLicense,
@@ -1079,6 +1407,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       campaigns,
       categories,
       stores,
+      platformTitle,
       organizersFeatureEnabled,
       searchQuery,
       categoryFilter,
@@ -1088,6 +1417,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       drawResults,
       auditLog,
       notifications,
+      notificationPrefs,
+      winnerDispatches,
     ]
   );
 

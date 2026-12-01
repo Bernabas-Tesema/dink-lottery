@@ -28,7 +28,7 @@ export const OrganizerProfilePage: React.FC<OrganizerProfilePageProps> = ({
 }) => {
   const { i18n, t } = useTranslation();
   const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
-  const { stores, campaigns, serverNowMs, navigate } = useAppState();
+  const { stores, campaigns, serverNowMs, navigate, platformTitle } = useAppState();
 
   const isPlatform = storeId === "platform";
   const matchedStore = isPlatform
@@ -40,7 +40,7 @@ export const OrganizerProfilePage: React.FC<OrganizerProfilePageProps> = ({
     if (isPlatform || !matchedStore) {
       return {
         id: "platform",
-        name: { en: "Dink Lottery", am: "ድንቅ ሎተሪ" },
+        name: platformTitle,
         ownerName: "Rahel Tesfaye",
         ownerPhoto: "/images/organizer-tigist.webp",
         coverPhoto: "/images/organizer-hero.webp",
@@ -53,8 +53,8 @@ export const OrganizerProfilePage: React.FC<OrganizerProfilePageProps> = ({
         licenseExpiryUtc: "2027-12-31T00:00:00Z",
         isRestricted: false,
         bio: {
-          en: "Dink Lottery operates official platform prize draws with independent prize inspections, dual-signed draw execution, and server-verified Chapa ETB escrow across Ethiopia.",
-          am: "ድንቅ ሎተሪ በመላው ኢትዮጵያ በተረጋገጠ የሽልማት ምርመራ፣ በሁለትዮሽ ፈቃድ እና በቻፓ ክፍያ ይፋዊ የመድረክ ዕጣዎችን ያካሂዳል።",
+          en: `${platformTitle.en} operates official platform prize draws with independent prize inspections, dual-signed draw execution, and server-verified Chapa ETB escrow across Ethiopia.`,
+          am: `${platformTitle.am} በመላው ኢትዮጵያ በተረጋገጠ የሽልማት ምርመራ፣ በሁለትዮሽ ፈቃድ እና በቻፓ ክፍያ ይፋዊ የመድረክ ዕጣዎችን ያካሂዳል።`,
         },
         socialLinks: {
           tiktok: "https://www.tiktok.com/@dinklottery",
@@ -88,20 +88,20 @@ export const OrganizerProfilePage: React.FC<OrganizerProfilePageProps> = ({
         tiktok: "https://www.tiktok.com/@dinklottery",
       },
     };
-  }, [isPlatform, matchedStore]);
+  }, [isPlatform, matchedStore, platformTitle]);
 
   const organizerCampaigns = useMemo(() => {
     if (profile.id === "platform") {
       return campaigns.filter(
         (c) =>
           c.ownership === "platform" &&
-          (c.status === "active" || c.status === "closed")
+          (c.status === "active" || c.status === "closed" || c.status === "completed")
       );
     }
     return campaigns.filter(
       (c) =>
         c.storeId === profile.id &&
-        (c.status === "active" || c.status === "closed")
+        (c.status === "active" || c.status === "closed" || c.status === "completed")
     );
   }, [campaigns, profile.id]);
 
@@ -137,12 +137,12 @@ export const OrganizerProfilePage: React.FC<OrganizerProfilePageProps> = ({
 
   const verifiedSwitcher = useMemo(
     () => [
-      { id: "platform", label: { en: "Dink Lottery", am: "ድንቅ ሎተሪ" } },
+      { id: "platform", label: platformTitle },
       ...stores
         .filter((s) => s.status === "active")
         .map((s) => ({ id: s.id, label: s.name })),
     ],
-    [stores]
+    [stores, platformTitle]
   );
 
   return (

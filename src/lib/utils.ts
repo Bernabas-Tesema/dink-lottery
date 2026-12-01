@@ -92,17 +92,68 @@ export function formatSmsTicketCode(num: number): string {
 /**
  * Build the confirmation SMS payload sent to the customer's phone when payment is confirmed.
  */
-export function buildPaymentSmsConfirmation(ticketNumbers: number[]): {
+export function buildPaymentSmsConfirmation(
+  ticketNumbers: number[],
+  brandName: string = "Dink Lottery"
+): {
   sender: string;
   codes: string[];
   message: string;
 } {
+  const cleanBrand = brandName.trim() || "Dink Lottery";
   const codes = ticketNumbers.map((num) => formatSmsTicketCode(num));
   return {
-    sender: "Dink Lottery",
+    sender: cleanBrand,
     codes,
-    message: `Dink Lottery ye eta kuter ${codes.join(", ")}`,
+    message: `${cleanBrand} ye eta kuter ${codes.join(", ")}`,
   };
 }
+
+/**
+ * Parse a numeric ticket index from formats like DN-014, DL-014, #14, or 14.
+ */
+export function parseTicketNumberFromCode(code: string): number | null {
+  const trimmed = code.trim();
+  const match = trimmed.match(/^(?:DN-|DL-|#)?0*(\d+)$/i);
+  if (!match) return null;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isNaN(parsed) || parsed < 1 ? null : parsed;
+}
+
+/**
+ * Build automated SMS & Email winner notification copy when a ticket is drawn as a winner.
+ */
+export function buildWinnerNotificationPayload(params: {
+  campaignTitleEn: string;
+  campaignTitleAm: string;
+  winnerName: string;
+  ticketCode: string;
+  brandName?: string;
+}): {
+  ticketNumber: number | null;
+  normalizedTicketCode: string;
+  smsCode: string;
+  smsMessage: string;
+  emailSubject: string;
+  emailBody: string;
+} {
+  const cleanBrand = params.brandName?.trim() || "Dink Lottery";
+  const parsedNum = parseTicketNumberFromCode(params.ticketCode);
+  const normalizedTicketCode =
+    parsedNum !== null ? formatTicketNumber(parsedNum) : params.ticketCode.trim();
+  const smsCode =
+    parsedNum !== null ? formatSmsTicketCode(parsedNum) : params.ticketCode.trim();
+  const cleanName = params.winnerName.trim() || "Valued Customer";
+
+  return {
+    ticketNumber: parsedNum,
+    normalizedTicketCode,
+    smsCode,
+    smsMessage: `${cleanBrand} WINNER! Congratulations ${cleanName}, ye eta kuter ${smsCode} won ${params.campaignTitleEn}. Visit ${cleanBrand} Results or My Tickets to verify prize handover.`,
+    emailSubject: `Congratulations! Winning Ticket ${normalizedTicketCode} — ${params.campaignTitleEn}`,
+    emailBody: `Hello ${cleanName}, your ${cleanBrand} ticket ${normalizedTicketCode} (${smsCode}) was drawn as the official winner for "${params.campaignTitleEn}". Please check the Results page or your verified +251 Customer Dashboard for handover instructions.`,
+  };
+}
+
 
 
