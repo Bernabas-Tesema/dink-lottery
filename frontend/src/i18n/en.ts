@@ -168,7 +168,7 @@ export const en = {
     loginTitle: "Log in to your account",
     signupTitle: "Create a verified account",
     otpTitle: "Verify your phone number",
-    subtitle: "Welcome back. Your next big win starts here.",
+    subtitle: "Your next big win starts here.",
     returnNotice: "You will be returned directly to your selected campaign checkout.",
     modeLogin: "Log in",
     modeSignup: "Sign up",

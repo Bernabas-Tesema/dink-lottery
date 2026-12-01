@@ -243,19 +243,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           <div className="h-1 w-full bg-gradient-to-r from-[var(--navy-900)] via-[var(--gold-500)] to-[var(--navy-900)]" aria-hidden="true" />
 
           <div className="space-y-6 p-5 sm:p-8">
-            {/* Brand Header inside Card */}
-            <div className="flex items-center gap-3">
-              <BrandLogo size="md" tone="navy" />
-              <div className="min-w-0">
-                <div className="text-base font-bold text-[var(--navy-900)]">
-                  {t("brand.name")}
-                </div>
-                <div className="text-xs text-[var(--text-muted)]">
-                  {t("brand.tagline")}
-                </div>
-              </div>
-            </div>
-
             {pendingCheckout || returnTo ? (
               <div className="flex items-start gap-2 rounded-[8px] bg-[var(--info-100)] p-3 text-xs font-medium text-[var(--info-700)]">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />

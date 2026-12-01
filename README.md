@@ -48,3 +48,36 @@ Every status indicator renders **both an icon and a translated text label** (`St
 3. Add the new key to `StatusKind` in `src/types/lottery.ts`.
 4. Register its `{ bg, text, iconColor, Icon }` entry in `STATUS_MAP` inside `src/components/StatusBadge.tsx` (always pairing an icon and text label).
 5. Add localized status strings under `status.<key>` in both `src/i18n/en.ts` and `src/i18n/am.ts`.
+
+## 5. Django backend
+
+The repository is split into two independently deployable applications:
+
+```text
+frontend/    React + Vite web application
+backend/     Django + DRF API
+```
+
+The backend lives in [`backend/`](C:/Users/berna/dink-lottery/backend) and exposes the documented REST API under `/api/v1/`.
+
+```powershell
+cd backend
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+python manage.py migrate
+python manage.py runserver
+```
+
+SQLite is used by default for local development. Set `DATABASE_URL` to use PostgreSQL. Configure `CHAPA_SECRET_KEY` and `CHAPA_WEBHOOK_SECRET` before enabling payments.
+
+## 6. Frontend
+
+```powershell
+cd frontend
+bun install
+bun run dev
+```
+
+For production, build the frontend with `bun run build` and serve `frontend/dist/` with a static web server. Deploy `backend/` separately as a Django application.

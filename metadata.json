@@ -1,6 +1,0 @@
-{
-  "name": "EthioDraw",
-  "description": "Licensed bilingual digital lottery marketplace and multi-tenant organizer store platform for Ethiopia.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

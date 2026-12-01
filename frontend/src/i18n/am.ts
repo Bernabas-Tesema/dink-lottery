@@ -168,7 +168,7 @@ export const am = {
     loginTitle: "ወደ መለያዎ ይግቡ",
     signupTitle: "የተረጋገጠ መለያ ይፍጠሩ",
     otpTitle: "የስልክ ቁጥርዎን ያረጋግጡ",
-    subtitle: "እንኳን ደህና መጡ። ቀጣዩ ትልቅ ዕድልዎ እዚህ ይጀምራል።",
+    subtitle: "ቀጣዩ ትልቅ ዕድልዎ እዚህ ይጀምራል።",
     returnNotice: "ከማረጋገጫ በኋላ በቀጥታ ወደ መረጡት የዕጣ ክፍያ ይመለሳሉ።",
     modeLogin: "ግባ",
     modeSignup: "ተመዝገብ",
