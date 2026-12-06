@@ -17,6 +17,7 @@ import { CheckoutPage } from "./pages/CheckoutPage";
 import { CustomerDashboard } from "./pages/CustomerDashboard";
 import { HomePage } from "./pages/HomePage";
 import { OrganizerProfilePage } from "./pages/OrganizerProfilePage";
+import { PaymentReturnPage } from "./pages/PaymentReturnPage";
 import { ResultsPage } from "./pages/ResultsPage";
 import { StoreOwnerDashboard } from "./pages/StoreOwnerDashboard";
 
@@ -43,6 +44,13 @@ const AppShell: React.FC = () => {
             campaignId={route.campaignId}
             ticketNumbers={route.ticketNumbers}
             quantity={route.quantity}
+          />
+        );
+      case "payment-return":
+        return (
+          <PaymentReturnPage
+            orderReference={route.orderReference}
+            cancelled={route.cancelled}
           />
         );
       case "results":

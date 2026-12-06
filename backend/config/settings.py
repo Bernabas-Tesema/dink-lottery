@@ -127,5 +127,7 @@ JAZZMIN_SETTINGS = {
 CHAPA_SECRET_KEY = os.environ.get("CHAPA_SECRET_KEY", "")
 CHAPA_WEBHOOK_SECRET = os.environ.get("CHAPA_WEBHOOK_SECRET", "")
 CHAPA_BASE_URL = os.environ.get("CHAPA_BASE_URL", "https://api.chapa.co/v1")
+CHAPA_PAYMENT_METHODS = os.environ.get("CHAPA_PAYMENT_METHODS", "")
+FRONTEND_BASE_URL = os.environ.get("FRONTEND_BASE_URL", "http://localhost:3000").rstrip("/")
 SMSHUB_API_KEY = os.environ.get("SMSHUB_API_KEY", "")
 SMSHUB_URL = os.environ.get("SMSHUB_URL", "https://smshub.et/api/sms")

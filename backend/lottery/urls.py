@@ -16,6 +16,9 @@ urlpatterns = [
     path("store/campaigns/", views.StoreEquipmentCampaignListCreateView.as_view(), name="store-campaigns"),
     path("admin/organizers-visibility/", views.AdminOrganizersVisibilityToggleView.as_view(), name="admin-organizers-visibility"),
     path("admin/stores/<int:store_id>/review/", views.AdminLicenseReviewView.as_view(), name="admin-license-review"),
+    path("payments/methods/", views.ChapaPaymentMethodsView.as_view(), name="payment-methods"),
+    path("payments/orders/", views.ChapaOrderCreateView.as_view(), name="payment-order-create"),
     path("payments/initialize/", views.ChapaInitializeView.as_view(), name="payment-initialize"),
+    path("payments/verify/", views.ChapaPaymentVerifyView.as_view(), name="payment-verify"),
     path("payments/webhook/", views.ChapaWebhookView.as_view(), name="payment-webhook"),
 ]

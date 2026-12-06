@@ -1,0 +1,206 @@
+import hashlib
+import hmac
+from datetime import timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient, APIRequestFactory
+
+from .models import Campaign, Category, OTPChallenge, Order, Ticket, User
+from .services.chapa import ChapaError, available_payment_methods, verify_webhook_signature
+from .views import ChapaWebhookView, _verified_chapa_data_from_response
+
+
+class OTPPasswordTests(TestCase):
+    def setUp(self):
+        self.phone = "+251911111111"
+        self.code = "123456"
+
+    def _verify_otp(self, password):
+        OTPChallenge.objects.create(
+            phone_e164=self.phone,
+            code_hash=hashlib.sha256(self.code.encode()).hexdigest(),
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        return APIClient().post(
+            "/api/v1/auth/verify-otp/",
+            {"phone": self.phone, "code": self.code, "password": password},
+            format="json",
+        )
+
+    def test_existing_passwordless_user_can_set_password_through_otp(self):
+        User.objects.create_user(
+            phone_e164=self.phone,
+            full_name="Test Customer",
+            password=None,
+        )
+
+        verified = self._verify_otp("new-password")
+        self.assertEqual(verified.status_code, 200)
+
+        login = APIClient().post(
+            "/api/v1/auth/login/",
+            {"phone": self.phone, "password": "new-password"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200)
+
+    def test_otp_does_not_replace_existing_password(self):
+        User.objects.create_user(
+            phone_e164=self.phone,
+            full_name="Test Customer",
+            password="existing-password",
+        )
+
+        verified = self._verify_otp("replacement-password")
+        self.assertEqual(verified.status_code, 200)
+
+        login = APIClient().post(
+            "/api/v1/auth/login/",
+            {"phone": self.phone, "password": "existing-password"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200)
+
+
+class ChapaPaymentTests(SimpleTestCase):
+    @override_settings(CHAPA_PAYMENT_METHODS="telebirr,cbebirr,telebirr")
+    def test_only_configured_methods_are_returned_once(self):
+        methods = available_payment_methods()
+
+        self.assertEqual([method["id"] for method in methods], ["telebirr", "cbebirr"])
+        self.assertTrue(methods[0]["logo_url"].endswith("telebirr_logo.svg"))
+
+    @override_settings(CHAPA_PAYMENT_METHODS="unsupported-provider")
+    def test_unknown_configured_method_is_rejected(self):
+        with self.assertRaises(ChapaError):
+            available_payment_methods()
+
+    def test_verified_transaction_must_match_order_details(self):
+        order = SimpleNamespace(
+            order_reference="DINK-TEST",
+            total_etb=Decimal("25.00"),
+        )
+        verified_data = {
+            "status": "success",
+            "amount": "25.00",
+            "currency": "ETB",
+            "tx_ref": "DINK-TEST",
+        }
+
+        self.assertEqual(
+            _verified_chapa_data_from_response(order, verified_data),
+            verified_data,
+        )
+        for field, value in (
+            ("amount", "24.99"),
+            ("currency", "USD"),
+            ("tx_ref", "OTHER-ORDER"),
+            ("status", "failed"),
+        ):
+            with self.subTest(field=field):
+                invalid_data = {**verified_data, field: value}
+                with self.assertRaises(ChapaError):
+                    _verified_chapa_data_from_response(order, invalid_data)
+
+    @override_settings(CHAPA_WEBHOOK_SECRET="webhook-secret")
+    def test_webhook_signatures_support_documented_headers(self):
+        body = b'{"status":"success"}'
+        payload_signature = hmac.new(
+            b"webhook-secret", body, hashlib.sha256
+        ).hexdigest()
+        static_signature = hmac.new(
+            b"webhook-secret", b"webhook-secret", hashlib.sha256
+        ).hexdigest()
+
+        self.assertTrue(verify_webhook_signature(body, payload_signature))
+        self.assertTrue(verify_webhook_signature(body, "", static_signature))
+        self.assertFalse(verify_webhook_signature(body, "invalid", "invalid"))
+
+
+class ChapaWebhookTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            phone_e164="+251911111111",
+            full_name="Test Customer",
+            password="test-password",
+        )
+        category = Category.objects.create(
+            slug="test-category",
+            label_en="Test",
+            label_am="ሙከራ",
+        )
+        campaign = Campaign.objects.create(
+            slug="test-campaign",
+            category=category,
+            title_en="Test draw",
+            title_am="የሙከራ ዕጣ",
+            prize_value_etb=Decimal("1000.00"),
+            ticket_price_etb=Decimal("10.00"),
+            total_tickets=10,
+            reserved_tickets=1,
+            equipment_image="test-prize.jpg",
+            ends_at_utc=timezone.now(),
+            draw_date_utc=timezone.now(),
+            status=Campaign.Status.ACTIVE,
+        )
+        self.order = Order.objects.create(
+            user=self.user,
+            campaign=campaign,
+            order_reference="DINK-WEBHOOK-TEST",
+            ticket_numbers=[1],
+            total_etb=Decimal("10.00"),
+        )
+
+    @override_settings(CHAPA_WEBHOOK_SECRET="test-webhook-secret")
+    @patch("lottery.views._send_ticket_sms")
+    @patch("lottery.views.verify_payment")
+    def test_tickets_are_issued_only_after_matching_chapa_verification(
+        self, verify_payment_mock, _send_sms_mock
+    ):
+        factory = APIRequestFactory()
+        verified_data = {
+            "status": "success",
+            "amount": "10.00",
+            "currency": "ETB",
+            "tx_ref": self.order.order_reference,
+        }
+        verify_payment_mock.return_value = {
+            **verified_data,
+            "amount": "9.00",
+        }
+        request = factory.post(
+            "/api/v1/payments/webhook/",
+            {"tx_ref": self.order.order_reference, "status": "success"},
+            format="json",
+        )
+        request.META["HTTP_X_CHAPA_SIGNATURE"] = hmac.new(
+            b"test-webhook-secret", request.body, hashlib.sha256
+        ).hexdigest()
+
+        rejected = ChapaWebhookView.as_view()(request)
+
+        self.assertEqual(rejected.status_code, 503)
+        self.assertEqual(Ticket.objects.count(), 0)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING)
+
+        verify_payment_mock.return_value = verified_data
+        request = factory.post(
+            "/api/v1/payments/webhook/",
+            {"tx_ref": self.order.order_reference, "status": "success"},
+            format="json",
+        )
+        request.META["HTTP_X_CHAPA_SIGNATURE"] = hmac.new(
+            b"test-webhook-secret", request.body, hashlib.sha256
+        ).hexdigest()
+
+        accepted = ChapaWebhookView.as_view()(request)
+
+        self.assertEqual(accepted.status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PAID)
+        self.assertEqual(Ticket.objects.filter(order=self.order).count(), 1)

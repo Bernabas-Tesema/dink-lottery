@@ -88,7 +88,7 @@ export const AdminDashboard: React.FC = () => {
   const [titleAm, setTitleAm] = useState("");
   const [category, setCategory] = useState<CampaignCategory>("vehicles");
   const [imageBase, setImageBase] = useState("/images/byd-ev");
-  const [uploadedImageUrl, setUploadedImageUrl] = useState<string>("");
+  const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>([]);
   const [prizeValue, setPrizeValue] = useState("3500000");
   const [ticketPrice, setTicketPrice] = useState("400");
   const [totalTickets, setTotalTickets] = useState("9000");
@@ -237,6 +237,41 @@ export const AdminDashboard: React.FC = () => {
     reader.readAsDataURL(file);
   };
 
+  const handleCampaignImagesUpload = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const remainingSlots = 5 - uploadedImageUrls.length;
+    if (files.length > remainingSlots) {
+      toast.error(t("adminDashboard.imageLimitError"));
+      return;
+    }
+
+    const selectedFiles = Array.from(files);
+    if (selectedFiles.some((file) => !file.type.startsWith("image/"))) {
+      toast.error(t("adminDashboard.invalidImageError"));
+      return;
+    }
+
+    try {
+      const imageUrls = await Promise.all(
+        selectedFiles.map(
+          (file) =>
+            new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => {
+                if (typeof reader.result === "string") resolve(reader.result);
+                else reject(new Error("Unable to read image."));
+              };
+              reader.onerror = () => reject(new Error("Unable to read image."));
+              reader.readAsDataURL(file);
+            })
+        )
+      );
+      setUploadedImageUrls((current) => [...current, ...imageUrls]);
+    } catch {
+      toast.error(t("adminDashboard.imageUploadError"));
+    }
+  };
+
   const handleAddCategory = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCatEn.trim()) return;
@@ -263,14 +298,15 @@ export const AdminDashboard: React.FC = () => {
       ticketPriceEtb: Number(ticketPrice),
       totalTickets: Number(totalTickets),
       imageBase,
-      customImageUrl: uploadedImageUrl || undefined,
+      customImageUrl: uploadedImageUrls[0],
+      galleryImages: uploadedImageUrls,
       endsAtUtc: closingLocal ? new Date(closingLocal).toISOString() : undefined,
       tiktokUrl: tiktokUrl.trim() || undefined,
     });
     setNewCampaignOpen(false);
     setTitleEn("");
     setTitleAm("");
-    setUploadedImageUrl("");
+    setUploadedImageUrls([]);
     setTiktokUrl("");
     toast.success(t("adminDashboard.campaignCreatedToast"));
   };
@@ -1426,10 +1462,10 @@ export const AdminDashboard: React.FC = () => {
                 <span className="text-xs font-semibold text-[var(--navy-900)]">
                   {t("adminDashboard.uploadImageLabel")}
                 </span>
-                {uploadedImageUrl ? (
+                {uploadedImageUrls.length ? (
                   <button
                     type="button"
-                    onClick={() => setUploadedImageUrl("")}
+                    onClick={() => setUploadedImageUrls([])}
                     className="text-xs font-medium text-[var(--danger-600)] hover:underline cursor-pointer"
                   >
                     {t("adminDashboard.clearImageBtn")}
@@ -1437,55 +1473,82 @@ export const AdminDashboard: React.FC = () => {
                 ) : null}
               </div>
 
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <img
-                  src={uploadedImageUrl || `${imageBase}-480.webp`}
-                  alt="Prize preview"
-                  className="h-20 w-32 shrink-0 rounded-[8px] border border-[var(--border)] bg-white object-cover"
-                />
-                <div className="flex-1 space-y-2">
-                  <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[8px] border border-[var(--navy-900)]/20 bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy-900)] hover:bg-[var(--bg-subtle)]">
-                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
-                    <span>
-                      {uploadedImageUrl
-                        ? t("adminDashboard.changeImageBtn")
-                        : t("adminDashboard.uploadImageBtn")}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) =>
-                        handleImageUpload(e.target.files?.[0], setUploadedImageUrl)
-                      }
+              <div className="flex flex-wrap gap-2">
+                {(uploadedImageUrls.length
+                  ? uploadedImageUrls
+                  : [`${imageBase}-480.webp`]
+                ).map((imageUrl, index) => (
+                  <div key={`${imageUrl}-${index}`} className="relative">
+                    <img
+                      src={imageUrl}
+                      alt={`Prize image ${index + 1}`}
+                      className="h-20 w-32 rounded-[8px] border border-[var(--border)] bg-white object-cover"
                     />
-                  </label>
-                  {!uploadedImageUrl ? (
-                    <div className="space-y-1">
-                      <label
-                        htmlFor="admin-cmp-image"
-                        className="block text-[11px] text-[var(--text-muted)]"
+                    {uploadedImageUrls.length ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setUploadedImageUrls((current) =>
+                            current.filter((_, imageIndex) => imageIndex !== index)
+                          )
+                        }
+                        aria-label={t("adminDashboard.removeImageLabel", {
+                          number: index + 1,
+                        })}
+                        className="absolute right-1 top-1 rounded-full bg-white/90 px-1.5 text-sm font-bold text-[var(--danger-700)] shadow"
                       >
-                        {t("adminDashboard.presetImageLabel")}
-                      </label>
-                      <select
-                        id="admin-cmp-image"
-                        value={imageBase}
-                        onChange={(e) => setImageBase(e.target.value)}
-                        className="min-h-[38px] w-full rounded-[8px] border border-[var(--border)] bg-white px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
-                      >
-                        <option value="/images/byd-ev">BYD Electric SUV</option>
-                        <option value="/images/suzuki-sedan">Silver Sedan</option>
-                        <option value="/images/bajaj-boxer">Bajaj Boxer Motorcycle</option>
-                        <option value="/images/addis-apartment">Apartment Residence</option>
-                        <option value="/images/solar-pump">Solar Irrigation Pump</option>
-                        <option value="/images/coffee-espresso">Espresso Machine</option>
-                        <option value="/images/diesel-generator">25 kVA Silent Generator</option>
-                        <option value="/images/macbook-studio">MacBook Pro Studio</option>
-                      </select>
-                    </div>
-                  ) : null}
-                </div>
+                        ×
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+              <div className="flex-1 space-y-2">
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  {t("adminDashboard.imageCountLabel", {
+                    count: uploadedImageUrls.length,
+                  })}
+                </p>
+                <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[8px] border border-[var(--navy-900)]/20 bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy-900)] hover:bg-[var(--bg-subtle)]">
+                  <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                  <span>{t("adminDashboard.uploadImageBtn")}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={uploadedImageUrls.length >= 5}
+                    className="sr-only"
+                    onChange={(e) => {
+                      void handleCampaignImagesUpload(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {!uploadedImageUrls.length ? (
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="admin-cmp-image"
+                      className="block text-[11px] text-[var(--text-muted)]"
+                    >
+                      {t("adminDashboard.presetImageLabel")}
+                    </label>
+                    <select
+                      id="admin-cmp-image"
+                      value={imageBase}
+                      onChange={(e) => setImageBase(e.target.value)}
+                      className="min-h-[38px] w-full rounded-[8px] border border-[var(--border)] bg-white px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+                    >
+                      <option value="/images/byd-ev">BYD Electric SUV</option>
+                      <option value="/images/suzuki-sedan">Silver Sedan</option>
+                      <option value="/images/bajaj-boxer">Bajaj Boxer Motorcycle</option>
+                      <option value="/images/addis-apartment">Apartment Residence</option>
+                      <option value="/images/solar-pump">Solar Irrigation Pump</option>
+                      <option value="/images/coffee-espresso">Espresso Machine</option>
+                      <option value="/images/diesel-generator">25 kVA Silent Generator</option>
+                      <option value="/images/macbook-studio">MacBook Pro Studio</option>
+                    </select>
+                  </div>
+                ) : null}
               </div>
             </div>
 

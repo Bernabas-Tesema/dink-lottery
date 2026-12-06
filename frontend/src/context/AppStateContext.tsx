@@ -1,8 +1,6 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 const SERVER_ANCHOR_UTC = new Date().toISOString();
 import {
-  buildPaymentSmsConfirmation,
-  formatPhoneDisplay,
   formatTicketNumber,
 } from "../lib/utils";
 import type {
@@ -35,6 +33,7 @@ export type AppRoute =
   | { name: "organizer"; storeId: string }
   | { name: "auth"; returnTo?: string; initialMode?: "login" | "signup" }
   | { name: "checkout"; campaignId: string; ticketNumbers: number[]; quantity: number }
+  | { name: "payment-return"; orderReference: string; cancelled: boolean }
   | { name: "results" }
   | { name: "become-organizer" }
   | { name: "customer-dashboard" }
@@ -74,12 +73,6 @@ interface AppStateContextValue {
   auditLog: LicenseReviewAuditItem[];
   notifications: AppNotification[];
   addCategory: (params: { nameEn: string; nameAm?: string }) => CategoryItem;
-  completeChapaOrder: (params: {
-    campaignId: string;
-    ticketNumbers: number[];
-    quantity: number;
-    outcome: "paid" | "pending" | "failed";
-  }) => Promise<{ order: CustomerOrder; issuedTickets: CustomerTicket[] }>;
   reviewStoreLicense: (params: {
     storeId: string;
     decision: "approved" | "rejected" | "additional_docs" | "revoked";
@@ -150,6 +143,7 @@ interface AppStateContextValue {
     totalTickets: number;
     imageBase: string;
     customImageUrl?: string;
+    galleryImages?: string[];
     endsAtUtc?: string;
     tiktokUrl?: string;
   }) => void;
@@ -177,7 +171,20 @@ interface AppStateContextValue {
 const AppStateContext = createContext<AppStateContextValue | null>(null);
 
 export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [route, setRoute] = useState<AppRoute>({ name: "home" });
+  const [route, setRoute] = useState<AppRoute>(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const orderReference = params.get("payment_ref");
+      if (orderReference) {
+        return {
+          name: "payment-return",
+          orderReference,
+          cancelled: params.get("status") === "cancelled",
+        };
+      }
+    }
+    return { name: "home" };
+  });
   const [pendingCheckout, setPendingCheckout] = useState<PendingCheckoutIntent | null>(null);
 
   // Compute server-synchronized UTC clock (never trusting raw device clock skew)
@@ -298,7 +305,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const loginAsRole = (role: UserRole, phoneE164?: string, fullName?: string) => {
+  const loginAsRole = useCallback((role: UserRole, phoneE164?: string, fullName?: string) => {
     if (role === "guest") {
       setSession({
         isAuthenticated: false,
@@ -335,145 +342,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       },
     };
     setSession(defaults[role]);
-  };
+  }, []);
 
   const logout = () => {
     loginAsRole("guest");
     navigate({ name: "home" });
-  };
-
-  const completeChapaOrder: AppStateContextValue["completeChapaOrder"] = ({
-    campaignId,
-    ticketNumbers,
-    quantity,
-    outcome,
-  }) => {
-    const campaign = campaigns.find((c) => c.id === campaignId) || campaigns[0];
-    if (!campaign) {
-      throw new Error("Campaign is not available.");
-    }
-    if (outcome !== "paid") {
-      throw new Error("Payment must be completed through Chapa.");
-    }
-    return api.initializePayment(campaignId, ticketNumbers).then((payment) => {
-      const order: CustomerOrder = {
-        id: payment.order_reference,
-        orderReference: payment.order_reference,
-        chapaReference: payment.order_reference,
-        campaignId,
-        campaignTitle: campaign.title,
-        ticketCount: ticketNumbers.length || quantity,
-        ticketNumbers,
-        totalEtb: (ticketNumbers.length || quantity) * campaign.ticketPriceEtb,
-        status: "pending",
-        createdAtUtc: new Date().toISOString(),
-        checkoutUrl: payment.checkout_url,
-      };
-      setOrders((prev) => [order, ...prev]);
-      return { order, issuedTickets: [] };
-    });
-    /*
-     * The backend is authoritative for order creation, ticket allocation, and
-     * payment confirmation. The legacy demo implementation below is retained
-     * only as unreachable migration context and is not executed.
-     */
-    /*
-    const nowIso = new Date(serverNowMs).toISOString();
-    const orderRef = `ORD-2026-${Math.floor(10000 + Math.random() * 89999)}`;
-    const chapaRef = `CHAPA-TX-${Math.floor(1000000 + Math.random() * 8999999)}`;
-
-    // Allocate unique non-colliding ticket numbers from 1 up to campaign.totalTickets
-    let assignedNumbers = [...ticketNumbers].filter(
-      (n) => n >= 1 && n <= campaign.totalTickets
-    );
-    if (assignedNumbers.length === 0) {
-      const taken = new Set(campaign.takenNumbers);
-      let candidate = 1;
-      while (assignedNumbers.length < quantity && candidate <= campaign.totalTickets) {
-        if (!taken.has(candidate)) {
-          assignedNumbers.push(candidate);
-          taken.add(candidate);
-        }
-        candidate += 1;
-      }
-    }
-
-    const recipientPhone = session.phoneE164 || "+251911245810";
-    const smsConfirmation =
-      outcome === "paid" ? buildPaymentSmsConfirmation(assignedNumbers) : null;
-
-    const totalEtb = assignedNumbers.length * campaign.ticketPriceEtb;
-    const newOrder: CustomerOrder = {
-      id: `ord-${Date.now()}`,
-      orderReference: orderRef,
-      chapaReference: chapaRef,
-      campaignId: campaign.id,
-      campaignTitle: campaign.title,
-      ticketCount: assignedNumbers.length,
-      ticketNumbers: assignedNumbers,
-      totalEtb,
-      status: outcome,
-      createdAtUtc: nowIso,
-      smsSender: smsConfirmation?.sender,
-      smsRecipientPhone: outcome === "paid" ? recipientPhone : undefined,
-      smsMessage: smsConfirmation?.message,
-    };
-
-    setOrders((prev) => [newOrder, ...prev]);
-
-    let issuedTickets: CustomerTicket[] = [];
-    if (outcome === "paid" && smsConfirmation) {
-      issuedTickets = assignedNumbers.map((num, idx) => {
-        const code = formatTicketNumber(num);
-        return {
-          id: `tkt-${Date.now()}-${idx}`,
-          ticketCode: code,
-          ticketNumber: num,
-          campaignId: campaign.id,
-          campaignTitle: campaign.title,
-          organizerName: campaign.organizerName,
-          orderReference: orderRef,
-          chapaReference: chapaRef,
-          amountEtb: campaign.ticketPriceEtb,
-          purchasedAtUtc: nowIso,
-          status: "paid",
-          qrPayload: `DINKLOTTERY:V1:${campaign.id}:${code}:${chapaRef}`,
-        };
-      });
-
-      setTickets((prev) => [...issuedTickets, ...prev]);
-      setCampaigns((prev) =>
-        prev.map((c) =>
-          c.id === campaign.id
-            ? {
-                ...c,
-                confirmedTickets: c.confirmedTickets + assignedNumbers.length,
-                takenNumbers: [...c.takenNumbers, ...assignedNumbers],
-              }
-            : c
-        )
-      );
-      setNotifications((prev) => [
-        {
-          id: `notif-${Date.now()}`,
-          title: {
-            en: `SMS sent from ${smsConfirmation.sender}`,
-            am: `ከ${smsConfirmation.sender} (ድንቅ ሎተሪ) ኤስኤምኤስ ተልኳል`,
-          },
-          body: {
-            en: `To ${formatPhoneDisplay(recipientPhone)}: "${smsConfirmation.message}" (Chapa ref: ${chapaRef}).`,
-            am: `ወደ ${formatPhoneDisplay(recipientPhone)}፦ "${smsConfirmation.message}" (የቻፓ ማጣቀሻ፦ ${chapaRef})።`,
-          },
-          createdAtUtc: nowIso,
-          read: false,
-          kind: "success",
-        },
-        ...prev,
-      ]);
-    }
-
-    return { order: newOrder, issuedTickets };
-    */
   };
 
   const reviewStoreLicense: AppStateContextValue["reviewStoreLicense"] = ({
@@ -878,6 +751,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     totalTickets,
     imageBase,
     customImageUrl,
+    galleryImages,
     endsAtUtc,
     tiktokUrl,
   }) => {
@@ -914,7 +788,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       endsAtUtc: endIso,
       drawDateUtc: drawIso,
       imageBase,
-      customImageUrl: customImageUrl || undefined,
+      customImageUrl: galleryImages?.[0] || customImageUrl || undefined,
+      galleryImages,
       tiktokUrl: cleanTiktok,
       galleryCaptions: [{ en: titleEn, am: titleAm || titleEn }],
       status: "active",
@@ -1115,7 +990,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       auditLog,
       notifications,
       addCategory,
-      completeChapaOrder,
       reviewStoreLicense,
       submitStoreCampaign,
       updateStoreProfile,

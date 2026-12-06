@@ -2,9 +2,10 @@ import hashlib
 import logging
 import secrets
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.db import transaction
-from django.db.models import F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, status
@@ -23,7 +24,10 @@ from .serializers import (
     PublicCampaignSerializer, PublicOrganizerSerializer, CustomerOrderSerializer,
     CustomerTicketSerializer,
 )
-from .services.chapa import ChapaError, initialize_payment, verify_webhook_signature
+from .services.chapa import (
+    ChapaError, available_payment_methods, initialize_payment, verify_payment,
+    verify_webhook_signature,
+)
 from .services.smshub import SMSHubError, send_otp, send_ticket_confirmation
 
 logger = logging.getLogger(__name__)
@@ -91,13 +95,17 @@ class VerifyOTPView(APIView):
             phone_e164=phone,
             defaults={"full_name": request.data.get("full_name", "KOKO Lottery customer")},
         )
-        if created and request.data.get("password"):
-            user.set_password(str(request.data["password"]))
+        password = request.data.get("password")
+        should_set_password = bool(password) and (
+            created or not user.has_usable_password()
+        )
+        if should_set_password:
+            user.set_password(str(password))
         user.phone_verified = True
         if request.data.get("full_name"):
             user.full_name = str(request.data["full_name"]).strip()
         update_fields = ["phone_verified", "full_name"]
-        if created and request.data.get("password"):
+        if should_set_password:
             update_fields.append("password")
         user.save(update_fields=update_fields)
         return Response({
@@ -258,52 +266,355 @@ class AdminLicenseReviewView(APIView):
         return Response({"status": store.status, "license_status": store.license_status})
 
 
+def _create_payment_order(*, user, campaign_id, ticket_numbers, quantity):
+    if not isinstance(ticket_numbers, list) or any(
+        type(number) is not int or number < 1 for number in ticket_numbers
+    ):
+        return None, Response(
+            {"detail": "ticket_numbers must contain positive integers."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if len(set(ticket_numbers)) != len(ticket_numbers):
+        return None, Response(
+            {"detail": "ticket_numbers must contain unique positive integers."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if ticket_numbers:
+        count = len(ticket_numbers)
+    else:
+        if type(quantity) is not int or quantity < 1 or quantity > 10:
+            return None, Response(
+                {"detail": "quantity must be between 1 and 10."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        count = quantity
+    if count > 10:
+        return None, Response(
+            {"detail": "A maximum of 10 tickets can be purchased at once."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        with transaction.atomic():
+            campaign = Campaign.objects.select_for_update().get(
+                pk=campaign_id, status=Campaign.Status.ACTIVE
+            )
+            remaining = (
+                campaign.total_tickets
+                - campaign.confirmed_tickets
+                - campaign.reserved_tickets
+            )
+            if count > remaining:
+                return None, Response(
+                    {"detail": "Not enough tickets available."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if ticket_numbers and any(
+                number > campaign.total_tickets for number in ticket_numbers
+            ):
+                return None, Response(
+                    {"detail": "A ticket number is outside the campaign range."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            pending_numbers = Order.objects.filter(
+                campaign=campaign, status=Order.Status.PENDING
+            ).values_list("ticket_numbers", flat=True)
+            unavailable = {
+                number for group in pending_numbers for number in group
+            }
+            unavailable.update(
+                Ticket.objects.filter(campaign=campaign).values_list(
+                    "ticket_number", flat=True
+                )
+            )
+            if ticket_numbers:
+                if unavailable.intersection(ticket_numbers):
+                    return None, Response(
+                        {"detail": "One or more selected tickets are unavailable."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+                assigned_numbers = ticket_numbers
+            else:
+                assigned_numbers = []
+                for number in range(1, campaign.total_tickets + 1):
+                    if number not in unavailable:
+                        assigned_numbers.append(number)
+                        if len(assigned_numbers) == count:
+                            break
+                if len(assigned_numbers) != count:
+                    return None, Response(
+                        {"detail": "Not enough tickets available."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+            order = Order.objects.create(
+                user=user,
+                campaign=campaign,
+                order_reference=f"DINK-{secrets.token_hex(12).upper()}",
+                ticket_numbers=assigned_numbers,
+                total_etb=campaign.ticket_price_etb * count,
+            )
+            campaign.reserved_tickets += count
+            campaign.save(update_fields=["reserved_tickets"])
+    except Campaign.DoesNotExist:
+        return None, Response(
+            {"detail": "Campaign not found or is not active."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+    return order, None
+
+
+class ChapaPaymentMethodsView(APIView):
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request):
+        try:
+            return Response({"methods": available_payment_methods()})
+        except ChapaError as error:
+            logger.error("Unable to load configured Chapa methods: %s", error)
+            return Response(
+                {"detail": str(error)}, status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+
+class ChapaOrderCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        order, error_response = _create_payment_order(
+            user=request.user,
+            campaign_id=request.data.get("campaign_id"),
+            ticket_numbers=request.data.get("ticket_numbers", []),
+            quantity=request.data.get("quantity"),
+        )
+        if error_response:
+            return error_response
+        return Response(
+            {
+                "order_reference": order.order_reference,
+                "ticket_numbers": order.ticket_numbers,
+                "total_etb": order.total_etb,
+                "currency": "ETB",
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
 class ChapaInitializeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        ticket_numbers = request.data.get("ticket_numbers", [])
-        if not isinstance(ticket_numbers, list) or not ticket_numbers:
-            return Response({"detail": "ticket_numbers must be a non-empty list."}, status=status.HTTP_400_BAD_REQUEST)
-        if len(set(ticket_numbers)) != len(ticket_numbers) or any(
-            not isinstance(number, int) or number < 1 for number in ticket_numbers
-        ):
-            return Response({"detail": "ticket_numbers must contain unique positive integers."}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            with transaction.atomic():
-                campaign = Campaign.objects.select_for_update().get(
-                    pk=request.data.get("campaign_id"), status=Campaign.Status.ACTIVE
+        order_reference = request.data.get("order_reference")
+        payment_method = str(request.data.get("payment_method", "")).strip().lower()
+        if order_reference:
+            order = Order.objects.filter(
+                order_reference=order_reference,
+                user=request.user,
+                status=Order.Status.PENDING,
+            ).select_related("campaign").first()
+            if not order:
+                return Response(
+                    {"detail": "Pending order not found."},
+                    status=status.HTTP_404_NOT_FOUND,
                 )
-                if len(ticket_numbers) > campaign.total_tickets - campaign.confirmed_tickets - campaign.reserved_tickets:
-                    return Response({"detail": "Not enough tickets available."}, status=status.HTTP_409_CONFLICT)
-                if any(number > campaign.total_tickets for number in ticket_numbers):
-                    return Response({"detail": "A ticket number is outside the campaign range."}, status=status.HTTP_400_BAD_REQUEST)
-                reference = f"DINK-{secrets.token_hex(12).upper()}"
-                total = campaign.ticket_price_etb * len(ticket_numbers)
-                order = Order.objects.create(
-                    user=request.user, campaign=campaign, order_reference=reference,
-                    ticket_numbers=ticket_numbers, total_etb=total,
+            try:
+                enabled_methods = {
+                    method["id"] for method in available_payment_methods()
+                }
+            except ChapaError as error:
+                return Response(
+                    {"detail": str(error)},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
                 )
-                campaign.reserved_tickets += len(ticket_numbers)
-                campaign.save(update_fields=["reserved_tickets"])
-        except Campaign.DoesNotExist:
-            return Response({"detail": "Campaign not found or is not active."}, status=status.HTTP_404_NOT_FOUND)
+            if payment_method not in enabled_methods:
+                return Response(
+                    {"detail": "Select an available payment method."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if order.payment_method and order.payment_method != payment_method:
+                if order.checkout_url:
+                    return Response(
+                        {"detail": "This order is already associated with another method."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+            order.payment_method = payment_method
+            if order.checkout_url:
+                return Response(
+                    {
+                        "order_reference": order.order_reference,
+                        "checkout_url": order.checkout_url,
+                    }
+                )
+            order.save(update_fields=["payment_method"])
+        else:
+            order, error_response = _create_payment_order(
+                user=request.user,
+                campaign_id=request.data.get("campaign_id"),
+                ticket_numbers=request.data.get("ticket_numbers", []),
+                quantity=request.data.get("quantity"),
+            )
+            if error_response:
+                return error_response
+
         try:
             payment = initialize_payment(
-                amount=total, email=request.user.phone_e164 + "@dink.local",
-                first_name=request.user.full_name, last_name="",
-                tx_ref=reference, callback_url=request.build_absolute_uri("/api/v1/payments/webhook/"),
-                return_url=request.build_absolute_uri("/"),
+                amount=order.total_etb,
+                email=request.user.phone_e164 + "@dink.local",
+                first_name=request.user.full_name,
+                last_name="",
+                tx_ref=order.order_reference,
+                callback_url=request.build_absolute_uri("/api/v1/payments/webhook/"),
+                return_url=(
+                    f"{settings.FRONTEND_BASE_URL}/"
+                    f"?payment_ref={order.order_reference}"
+                ),
+                payment_method=payment_method or None,
             )
         except (ChapaError, ValueError) as error:
-            order.delete()
-            Campaign.objects.filter(pk=campaign.pk).update(
-                reserved_tickets=F("reserved_tickets") - len(ticket_numbers)
+            return Response(
+                {"detail": str(error)}, status=status.HTTP_503_SERVICE_UNAVAILABLE
             )
-            return Response({"detail": str(error)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        order.chapa_reference = payment.get("tx_ref", reference)
-        order.save(update_fields=["chapa_reference"])
-        return Response({"order_reference": order.order_reference, "checkout_url": payment["checkout_url"]}, status=status.HTTP_201_CREATED)
+        order.chapa_reference = payment.get("tx_ref", order.order_reference)
+        order.checkout_url = payment["checkout_url"]
+        order.save(update_fields=["payment_method", "chapa_reference", "checkout_url"])
+        return Response(
+            {
+                "order_reference": order.order_reference,
+                "checkout_url": order.checkout_url,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+def _verified_chapa_data(order):
+    data = verify_payment(order.chapa_reference or order.order_reference)
+    return _verified_chapa_data_from_response(order, data)
+
+
+def _verified_chapa_data_from_response(order, data):
+    try:
+        amount = Decimal(str(data.get("amount")))
+    except (InvalidOperation, TypeError, ValueError) as error:
+        raise ChapaError("Chapa returned an invalid payment amount.") from error
+    if (
+        not amount.is_finite()
+        or str(data.get("status", "")).lower() != "success"
+        or amount != order.total_etb
+        or str(data.get("currency", "")).upper() != "ETB"
+        or data.get("tx_ref") != order.order_reference
+    ):
+        raise ChapaError("Chapa payment details do not match this order.")
+    return data
+
+
+def _confirm_paid_order(order_reference):
+    with transaction.atomic():
+        order = get_object_or_404(
+            Order.objects.select_for_update().select_related("campaign", "user"),
+            order_reference=order_reference,
+        )
+        if order.status == Order.Status.PAID:
+            return order, False
+        ticket_numbers = order.ticket_numbers
+        if Ticket.objects.filter(
+            campaign=order.campaign, ticket_number__in=ticket_numbers
+        ).exists():
+            raise ChapaError("Ticket numbers are already sold.")
+        Ticket.objects.bulk_create(
+            [
+                Ticket(
+                    order=order,
+                    campaign=order.campaign,
+                    owner=order.user,
+                    ticket_number=number,
+                    ticket_code=f"DINK-{secrets.token_hex(8).upper()}",
+                )
+                for number in ticket_numbers
+            ]
+        )
+        order.status = Order.Status.PAID
+        order.campaign.confirmed_tickets += len(ticket_numbers)
+        order.campaign.reserved_tickets = max(
+            0, order.campaign.reserved_tickets - len(ticket_numbers)
+        )
+        order.campaign.save(
+            update_fields=["confirmed_tickets", "reserved_tickets"]
+        )
+        order.save(update_fields=["status"])
+        transaction.on_commit(
+            lambda: _send_ticket_sms(order.user.phone_e164, ticket_numbers)
+        )
+        return order, True
+
+
+def _fail_payment_order(order_reference):
+    with transaction.atomic():
+        order = get_object_or_404(
+            Order.objects.select_for_update().select_related("campaign"),
+            order_reference=order_reference,
+        )
+        if order.status == Order.Status.PENDING:
+            order.status = Order.Status.FAILED
+            order.campaign.reserved_tickets = max(
+                0, order.campaign.reserved_tickets - len(order.ticket_numbers)
+            )
+            order.campaign.save(update_fields=["reserved_tickets"])
+            order.save(update_fields=["status"])
+        return order
+
+
+class ChapaPaymentVerifyView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        order_reference = str(request.data.get("order_reference", "")).strip()
+        order = Order.objects.filter(
+            order_reference=order_reference, user=request.user
+        ).select_related("campaign").first()
+        if not order:
+            return Response(
+                {"detail": "Order not found."}, status=status.HTTP_404_NOT_FOUND
+            )
+        if order.status != Order.Status.PAID:
+            try:
+                data = verify_payment(order.chapa_reference or order.order_reference)
+            except ChapaError as error:
+                return Response(
+                    {"detail": str(error)},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            chapa_status = str(data.get("status", "")).lower()
+            if chapa_status == "success":
+                try:
+                    _verified_chapa_data_from_response(order, data)
+                    order, _ = _confirm_paid_order(order.order_reference)
+                except ChapaError as error:
+                    logger.warning(
+                        "Chapa verification did not match order %s: %s",
+                        order.order_reference,
+                        error,
+                    )
+                    return Response(
+                        {"detail": "Payment verification is still pending."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+            elif chapa_status in {"failed", "cancelled"}:
+                order = _fail_payment_order(order.order_reference)
+        return Response(
+            {
+                "order_reference": order.order_reference,
+                "status": order.status,
+                "total_etb": order.total_etb,
+                "currency": "ETB",
+                "campaign_title_en": order.campaign.title_en,
+                "campaign_title_am": order.campaign.title_am,
+                "ticket_numbers": order.ticket_numbers,
+                "user": {
+                    "phone_e164": request.user.phone_e164,
+                    "full_name": request.user.full_name,
+                    "role": request.user.role,
+                },
+            }
+        )
 
 
 class ChapaWebhookView(APIView):
@@ -311,47 +622,37 @@ class ChapaWebhookView(APIView):
     permission_classes = []
 
     def post(self, request):
-        if not verify_webhook_signature(request.body, request.headers.get("X-Chapa-Signature")):
+        if not verify_webhook_signature(
+            request.body,
+            request.headers.get("X-Chapa-Signature"),
+            request.headers.get("Chapa-Signature"),
+        ):
             return Response({"detail": "Invalid webhook signature."}, status=status.HTTP_403_FORBIDDEN)
         reference = request.data.get("tx_ref")
-        with transaction.atomic():
-            order = get_object_or_404(
-                Order.objects.select_for_update().select_related("campaign", "user"),
-                order_reference=reference,
+        order = Order.objects.filter(order_reference=reference).first()
+        if not order:
+            return Response(
+                {"detail": "Order not found."}, status=status.HTTP_404_NOT_FOUND
             )
-            if order.status == Order.Status.PAID:
-                return Response({"status": "accepted"})
-            if request.data.get("status") == "success":
-                ticket_numbers = order.ticket_numbers
-                if Ticket.objects.filter(campaign=order.campaign, ticket_number__in=ticket_numbers).exists():
-                    return Response({"detail": "Ticket numbers are already sold."}, status=status.HTTP_409_CONFLICT)
-                Ticket.objects.bulk_create([
-                    Ticket(
-                        order=order,
-                        campaign=order.campaign,
-                        owner=order.user,
-                        ticket_number=number,
-                        ticket_code=f"DINK-{secrets.token_hex(8).upper()}",
-                    )
-                    for number in ticket_numbers
-                ])
-                order.status = Order.Status.PAID
-                order.campaign.confirmed_tickets += len(ticket_numbers)
-                order.campaign.reserved_tickets = max(
-                    0, order.campaign.reserved_tickets - len(ticket_numbers)
+        if order.status == Order.Status.PAID:
+            return Response({"status": "accepted"})
+        event_status = str(request.data.get("status", "")).lower()
+        if event_status == "success":
+            try:
+                _verified_chapa_data(order)
+                _confirm_paid_order(order.order_reference)
+            except ChapaError as error:
+                logger.error(
+                    "Unable to verify Chapa webhook for order %s: %s",
+                    order.order_reference,
+                    error,
                 )
-                order.campaign.save(update_fields=["confirmed_tickets", "reserved_tickets"])
-                order.save(update_fields=["status"])
-                transaction.on_commit(
-                    lambda: _send_ticket_sms(order.user.phone_e164, ticket_numbers)
+                return Response(
+                    {"detail": "Payment verification failed."},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
                 )
-            elif request.data.get("status") in {"failed", "cancelled"}:
-                order.status = Order.Status.FAILED
-                order.campaign.reserved_tickets = max(
-                    0, order.campaign.reserved_tickets - len(order.ticket_numbers)
-                )
-                order.campaign.save(update_fields=["reserved_tickets"])
-                order.save(update_fields=["status"])
+        elif event_status in {"failed", "cancelled"}:
+            _fail_payment_order(order.order_reference)
         return Response({"status": "accepted"})
 
 

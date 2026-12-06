@@ -129,6 +129,7 @@ export interface Campaign {
   drawDateUtc: string;
   imageBase: string; // e.g. /images/bajaj-boxer
   customImageUrl?: string; // Uploaded equipment/prize image data URL
+  galleryImages?: string[];
   tiktokUrl?: string; // TikTok link where the lottery draw is announced
   galleryCaptions: BilingualText[];
   status:

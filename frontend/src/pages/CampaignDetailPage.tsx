@@ -59,6 +59,7 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
   const [highlightedNum, setHighlightedNum] = useState<number | null>(null);
 
   useEffect(() => {
+    setSelectedImageIdx(0);
     setBoardPage(0);
     setPickedNumbers([]);
     setJumpInput("");
@@ -157,7 +158,13 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
     });
   };
 
-  const galleryItems = campaign.customImageUrl
+  const galleryItems = campaign.galleryImages?.length
+    ? campaign.galleryImages.map((src, index) => ({
+        src,
+        caption:
+          campaign.galleryCaptions[index]?.[lang] || campaign.title[lang],
+      }))
+    : campaign.customImageUrl
     ? [
         {
           src: campaign.customImageUrl,

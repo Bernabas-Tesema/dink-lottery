@@ -172,6 +172,8 @@ class Order(models.Model):
     campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="orders")
     order_reference = models.CharField(max_length=40, unique=True)
     chapa_reference = models.CharField(max_length=80, blank=True)
+    payment_method = models.CharField(max_length=40, blank=True)
+    checkout_url = models.URLField(max_length=500, blank=True)
     ticket_numbers = models.JSONField(default=list)
     total_etb = models.DecimalField(max_digits=12, decimal_places=2)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)

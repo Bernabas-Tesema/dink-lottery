@@ -9,14 +9,11 @@ import {
   Lock,
   LogIn,
   ShieldCheck,
-  Sparkles,
-  Ticket,
   User,
   UserPlus,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { BrandLogo } from "../components/BrandLogo";
 import { PhoneInput } from "../components/PhoneInput";
 import { Button } from "../components/ui/Button";
 import { useAppState } from "../context/AppStateContext";
@@ -161,75 +158,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const displayPhone = formatPhoneDisplay(formatPhoneE164(phoneLocal || "911234567"));
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-[#f3f5f8] px-4 py-5 sm:px-6 sm:py-8">
-      <div className="mx-auto grid w-full max-w-6xl overflow-hidden rounded-[24px] bg-white shadow-[0_24px_80px_-28px_rgba(7,20,38,0.28)] lg:min-h-[min(760px,calc(100vh-104px))] lg:grid-cols-[1fr_0.92fr]">
-        <section
-          className="relative flex min-h-[250px] flex-col justify-between overflow-hidden bg-[var(--navy-950)] p-6 text-white sm:min-h-[300px] sm:p-9 lg:min-h-[680px] lg:p-12"
-          aria-label={t("auth.brandPanelTitle")}
-        >
-          <img
-            src="/images/addis-apartment.webp"
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 h-full w-full object-cover opacity-45"
-          />
-          <div
-            className="absolute inset-0 bg-gradient-to-br from-[rgba(7,20,38,0.96)] via-[rgba(7,20,38,0.74)] to-[rgba(7,20,38,0.52)]"
-            aria-hidden="true"
-          />
-          <div
-            className="absolute -right-24 -top-24 h-72 w-72 rounded-full border border-white/10"
-            aria-hidden="true"
-          />
-          <div
-            className="absolute -right-12 -top-12 h-48 w-48 rounded-full border border-white/10"
-            aria-hidden="true"
-          />
-
-          <div className="relative flex items-center gap-3">
-            <BrandLogo size="lg" tone="gold" />
-            <div>
-              <p className="text-lg font-bold tracking-tight text-white">
-                {t("brand.name")}
-              </p>
-              <p className="text-sm text-white/70">{t("brand.tagline")}</p>
-            </div>
-          </div>
-
-          <div className="relative mt-8 max-w-lg">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold tracking-wide text-[var(--gold-100)] backdrop-blur-sm">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t("auth.brandPanelEyebrow")}</span>
-            </div>
-            <h2 className="max-w-md text-3xl font-bold leading-tight text-white sm:text-4xl lg:text-[2.75rem]">
-              {t("auth.brandPanelTitle")}
-            </h2>
-            <p className="mt-4 max-w-md text-sm leading-6 text-white/75 sm:text-base">
-              {t("auth.brandPanelSubtitle")}
-            </p>
-            <ul className="mt-7 hidden space-y-3 sm:block">
-              {[
-                t("auth.brandHighlight1"),
-                t("auth.brandHighlight2"),
-                t("auth.brandHighlight3"),
-              ].map((highlight) => (
-                <li key={highlight} className="flex items-center gap-3 text-sm text-white/85">
-                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--gold-500)]/15 text-[var(--gold-100)]">
-                    <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
-                  {highlight}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="relative mt-6 hidden items-center gap-2 text-xs text-white/60 lg:flex">
-            <ShieldCheck className="h-4 w-4 text-[var(--gold-500)]" aria-hidden="true" />
-            <span>{t("auth.brandPanelFooter")}</span>
-          </div>
-        </section>
-
-        <section className="flex flex-col justify-center px-5 py-6 sm:px-10 sm:py-9 lg:px-12 lg:py-10">
+    <div className="flex min-h-[calc(100vh-64px)] items-center justify-center bg-[#f3f5f8] px-4 py-5 sm:px-6 sm:py-8">
+      <div className="mx-auto w-full max-w-lg">
         <button
           type="button"
           onClick={() => navigate({ name: "home" })}
@@ -560,7 +490,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             )}
           </div>
         </div>
-        </section>
       </div>
     </div>
   );

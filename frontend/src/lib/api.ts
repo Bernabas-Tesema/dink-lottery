@@ -93,14 +93,31 @@ type ApiTicket = {
   purchased_at: string;
 };
 
+export type PaymentMethod = {
+  id: string;
+  name: string;
+  logo_url: string;
+};
+
+export type PaymentOrder = {
+  order_reference: string;
+  ticket_numbers: number[];
+  total_etb: string | number;
+  currency: "ETB";
+};
+
 function token() {
   return window.localStorage.getItem(ACCESS_TOKEN_KEY);
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  authenticated = true
+): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const access = token();
+  const access = authenticated ? token() : null;
   if (access) headers.set("Authorization", `Bearer ${access}`);
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
   const body = await response.text();
@@ -122,6 +139,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return payload as T;
 }
 
+function publicRequest<T>(path: string, init: RequestInit = {}) {
+  return request<T>(path, init, false);
+}
+
 export function saveAuth(response: AuthResponse) {
   window.localStorage.setItem(ACCESS_TOKEN_KEY, response.access);
   window.localStorage.setItem(REFRESH_TOKEN_KEY, response.refresh);
@@ -138,30 +159,58 @@ export function hasAuthToken() {
 
 export const api = {
   requestOtp: (phone: string) =>
-    request<{ detail: string }>("/auth/request-otp/", {
+    publicRequest<{ detail: string }>("/auth/request-otp/", {
       method: "POST",
       body: JSON.stringify({ phone }),
     }),
   verifyOtp: (phone: string, code: string, fullName?: string, password?: string) =>
-    request<AuthResponse>("/auth/verify-otp/", {
+    publicRequest<AuthResponse>("/auth/verify-otp/", {
       method: "POST",
       body: JSON.stringify({ phone, code, full_name: fullName, password }),
     }),
   login: (phone: string, password: string) =>
-    request<AuthResponse>("/auth/login/", {
+    publicRequest<AuthResponse>("/auth/login/", {
       method: "POST",
       body: JSON.stringify({ phone, password }),
     }),
-  campaigns: () => request<ApiCampaign[]>("/campaigns/"),
-  categories: () => request<ApiCategory[]>("/categories/"),
-  results: () => request<ApiResult[]>("/results/"),
+  campaigns: () => publicRequest<ApiCampaign[]>("/campaigns/"),
+  categories: () => publicRequest<ApiCategory[]>("/categories/"),
+  results: () => publicRequest<ApiResult[]>("/results/"),
   orders: () => request<ApiOrder[]>("/me/orders/"),
   tickets: () => request<ApiTicket[]>("/me/tickets/"),
-  organizer: (id: string) => request<Record<string, unknown>>(`/organizers/${id}/`),
-  initializePayment: (campaignId: string, ticketNumbers: number[]) =>
+  organizer: (id: string) => publicRequest<Record<string, unknown>>(`/organizers/${id}/`),
+  paymentMethods: () =>
+    publicRequest<{ methods: PaymentMethod[] }>("/payments/methods/"),
+  createPaymentOrder: (campaignId: string, ticketNumbers: number[], quantity: number) =>
+    request<PaymentOrder>("/payments/orders/", {
+      method: "POST",
+      body: JSON.stringify({
+        campaign_id: campaignId,
+        ticket_numbers: ticketNumbers,
+        quantity,
+      }),
+    }),
+  initializeOrderPayment: (orderReference: string, paymentMethod: string) =>
     request<{ order_reference: string; checkout_url: string }>("/payments/initialize/", {
       method: "POST",
-      body: JSON.stringify({ campaign_id: campaignId, ticket_numbers: ticketNumbers }),
+      body: JSON.stringify({
+        order_reference: orderReference,
+        payment_method: paymentMethod,
+      }),
+    }),
+  verifyPayment: (orderReference: string) =>
+    request<{
+      order_reference: string;
+      status: "pending" | "paid" | "failed";
+      total_etb: string | number;
+      currency: "ETB";
+      campaign_title_en: string;
+      campaign_title_am: string;
+      ticket_numbers: number[];
+      user: { phone_e164: string; full_name: string; role: UserRole };
+    }>("/payments/verify/", {
+      method: "POST",
+      body: JSON.stringify({ order_reference: orderReference }),
     }),
   visibility: () => request<{ organizers_feature_enabled: boolean }>("/admin/organizers-visibility/"),
   setVisibility: (enabled: boolean) =>
