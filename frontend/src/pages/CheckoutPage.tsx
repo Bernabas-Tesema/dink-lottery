@@ -29,18 +29,18 @@ const ProviderLogo: React.FC<{ method: PaymentMethod }> = ({ method }) => {
     return (
       <span
         aria-hidden="true"
-        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--navy-900)] text-sm font-bold text-white"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[var(--navy-900)] text-xs font-bold text-white"
       >
         {method.name.slice(0, 2).toUpperCase()}
       </span>
     );
   }
   return (
-    <span className="flex h-12 w-16 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-white p-2">
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--border)] bg-white">
       <img
         src={method.logo_url}
         alt=""
-        className="max-h-full max-w-full object-contain"
+        className="h-7 w-7 object-contain"
         onError={() => setUnavailable(true)}
       />
     </span>
@@ -112,7 +112,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   };
 
   const handleContinueToPayment = async () => {
-    if (!paymentOrder || !selectedMethod) {
+    if (!selectedMethod) {
       setPaymentError(t("checkout.invalidPaymentSelection"));
       return;
     }
@@ -329,7 +329,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                             setPaymentError("");
                           }}
                           className={cn(
-                            "group flex min-h-28 items-center gap-3 rounded-xl border p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--navy-700)]",
+                            "group flex items-center gap-3 rounded-xl border p-3 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--navy-700)]",
                             selected
                               ? "border-[var(--navy-900)] bg-[var(--navy-900)]/[0.04] ring-1 ring-[var(--navy-900)]"
                               : "border-[var(--border)] bg-white hover:border-[var(--navy-900)]/40"
