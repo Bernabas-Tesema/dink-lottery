@@ -281,24 +281,31 @@ export const AdminDashboard: React.FC = () => {
     toast.success(t("adminDashboard.categoryAddedToast"));
   };
 
-  const handleCreatePlatformCampaign = (e: React.FormEvent) => {
+  const handleCreatePlatformCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!titleEn.trim() || Number(ticketPrice) <= 0 || Number(totalTickets) <= 0) {
       return;
     }
-    submitAdminCampaign({
-      titleEn: titleEn.trim(),
-      titleAm: titleAm.trim() || titleEn.trim(),
-      category,
-      prizeValueEtb: Number(prizeValue),
-      ticketPriceEtb: Number(ticketPrice),
-      totalTickets: Number(totalTickets),
-      imageBase,
-      customImageUrl: uploadedImageUrls[0],
-      galleryImages: uploadedImageUrls,
-      endsAtUtc: closingLocal ? new Date(closingLocal).toISOString() : undefined,
-      tiktokUrl: tiktokUrl.trim() || undefined,
-    });
+    try {
+      await submitAdminCampaign({
+        titleEn: titleEn.trim(),
+        titleAm: titleAm.trim() || titleEn.trim(),
+        category,
+        prizeValueEtb: Number(prizeValue),
+        ticketPriceEtb: Number(ticketPrice),
+        totalTickets: Number(totalTickets),
+        imageBase,
+        customImageUrl: uploadedImageUrls[0],
+        galleryImages: uploadedImageUrls,
+        endsAtUtc: closingLocal ? new Date(closingLocal).toISOString() : undefined,
+        tiktokUrl: tiktokUrl.trim() || undefined,
+      });
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : t("adminDashboard.campaignCreateError")
+      );
+      return;
+    }
     setNewCampaignOpen(false);
     setTitleEn("");
     setTitleAm("");

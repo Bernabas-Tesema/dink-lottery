@@ -402,6 +402,7 @@ export const am = {
     campaignImageLabel: "የሽልማት ፎቶ",
     publishPlatformBtn: "ዕጣውን አትም",
     campaignCreatedToast: "የመድረክ ዕጣው በገበያው ላይ ታትሟል።",
+    campaignCreateError: "ዕጣው ሊታተም አልቻለም። እንደ አስተዳዳሪ መግባትዎን ያረጋግጡ እና እንደገና ይሞክሩ።",
     actionApprove: "አጽድቅ",
     actionReject: "ውድቅ አድርግ",
     actionRequestDocs: "ተጨማሪ ሰነድ ጠይቅ",

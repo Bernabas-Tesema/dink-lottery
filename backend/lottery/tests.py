@@ -121,6 +121,59 @@ class ChapaPaymentTests(SimpleTestCase):
         self.assertFalse(verify_webhook_signature(body, "invalid", "invalid"))
 
 
+class PaymentOrderTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            phone_e164="+251911000001",
+            full_name="Admin",
+            password="admin-password",
+            role=User.Role.ADMIN,
+        )
+        self.customer = User.objects.create_user(
+            phone_e164="+251911000002",
+            full_name="Customer",
+            password="customer-password",
+        )
+        self.admin_client = APIClient()
+        self.customer_client = APIClient()
+        self.admin_client.force_authenticate(self.admin)
+        self.customer_client.force_authenticate(self.customer)
+
+    def test_platform_draw_can_be_purchased_and_unknown_ids_do_not_crash(self):
+        created = self.admin_client.post(
+            "/api/v1/admin/campaigns/",
+            {
+                "title_en": "Bajaj Boxer",
+                "title_am": "ባጃጅ",
+                "category_slug": "vehicles",
+                "category_label_en": "Vehicles",
+                "category_label_am": "ተሽከርካሪዎች",
+                "prize_value_etb": "285000",
+                "ticket_price_etb": "200",
+                "total_tickets": 20,
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        campaign_id = created.json()["id"]
+
+        missing = self.customer_client.post(
+            "/api/v1/payments/orders/",
+            {"campaign_id": "cmp-plt-123", "ticket_numbers": [1], "quantity": 1},
+            format="json",
+        )
+        self.assertEqual(missing.status_code, 404)
+
+        order = self.customer_client.post(
+            "/api/v1/payments/orders/",
+            {"campaign_id": campaign_id, "ticket_numbers": [4], "quantity": 1},
+            format="json",
+        )
+        self.assertEqual(order.status_code, 201, order.content)
+        self.assertEqual(order.json()["ticket_numbers"], [4])
+        self.assertEqual(Order.objects.filter(user=self.customer).count(), 1)
+
+
 class ChapaWebhookTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(

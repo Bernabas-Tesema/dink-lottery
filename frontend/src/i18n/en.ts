@@ -406,6 +406,7 @@ export const en = {
     campaignImageLabel: "Prize image",
     publishPlatformBtn: "Publish draw",
     campaignCreatedToast: "Platform draw published to the marketplace.",
+    campaignCreateError: "The draw could not be published. Check that you are logged in as an admin and try again.",
     actionApprove: "Approve",
     actionReject: "Reject",
     actionRequestDocs: "Request documents",

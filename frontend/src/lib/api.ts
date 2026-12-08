@@ -32,6 +32,7 @@ type ApiCampaign = {
   draw_date_utc: string;
   equipment_image: string | null;
   tiktok_url: string;
+  image_url?: string;
   status: Campaign["status"];
   allow_manual_number_pick: boolean;
 };
@@ -181,6 +182,23 @@ export const api = {
   organizer: (id: string) => publicRequest<Record<string, unknown>>(`/organizers/${id}/`),
   paymentMethods: () =>
     publicRequest<{ methods: PaymentMethod[] }>("/payments/methods/"),
+  createPlatformCampaign: (payload: {
+    title_en: string;
+    title_am: string;
+    category_slug: string;
+    category_label_en: string;
+    category_label_am: string;
+    prize_value_etb: number;
+    ticket_price_etb: number;
+    total_tickets: number;
+    image_url?: string;
+    ends_at_utc?: string;
+    tiktok_url?: string;
+  }) =>
+    request<ApiCampaign>("/admin/campaigns/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   createPaymentOrder: (campaignId: string, ticketNumbers: number[], quantity: number) =>
     request<PaymentOrder>("/payments/orders/", {
       method: "POST",
@@ -252,7 +270,22 @@ export function mapTicket(item: ApiTicket): CustomerTicket {
   };
 }
 
+function campaignImage(item: ApiCampaign): { imageBase: string; customImageUrl?: string } {
+  const uploaded = item.image_url || "";
+  if (uploaded.startsWith("data:") || uploaded.startsWith("http")) {
+    return { imageBase: "/images/byd-ev", customImageUrl: uploaded };
+  }
+  if (uploaded.startsWith("/images/")) {
+    return { imageBase: uploaded.replace(/-480\.webp$|\.webp$/, "") };
+  }
+  if (item.equipment_image) {
+    return { imageBase: item.equipment_image };
+  }
+  return { imageBase: "/images/byd-ev" };
+}
+
 export function mapCampaign(item: ApiCampaign): Campaign {
+  const image = campaignImage(item);
   return {
     id: String(item.id),
     slug: item.slug,
@@ -273,7 +306,8 @@ export function mapCampaign(item: ApiCampaign): Campaign {
     startsAtUtc: item.ends_at_utc,
     endsAtUtc: item.ends_at_utc,
     drawDateUtc: item.draw_date_utc,
-    imageBase: item.equipment_image || "/images/byd-ev",
+    imageBase: image.imageBase,
+    customImageUrl: image.customImageUrl,
     tiktokUrl: item.tiktok_url || undefined,
     galleryCaptions: [],
     status: item.status,

@@ -34,7 +34,7 @@ class PublicCampaignSerializer(serializers.ModelSerializer):
             "organizer_name_en", "organizer_name_am", "title_en", "title_am",
             "location_en", "location_am", "prize_description_en",
             "prize_description_am", "ticket_price_etb", "ends_at_utc",
-            "draw_date_utc", "equipment_image", "tiktok_url", "status",
+            "draw_date_utc", "equipment_image", "image_url", "tiktok_url", "status",
             "allow_manual_number_pick", "total_tickets",
         ]
 

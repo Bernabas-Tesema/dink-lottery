@@ -8,6 +8,8 @@ from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from django.utils.text import slugify
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -230,6 +232,80 @@ class AdminCategoryListCreateView(generics.ListCreateAPIView):
         return [IsAdminRole()] if self.request.method == "POST" else []
 
 
+class AdminPlatformCampaignCreateView(APIView):
+    permission_classes = [IsAdminRole]
+
+    def post(self, request):
+        title_en = str(request.data.get("title_en", "")).strip()
+        title_am = str(request.data.get("title_am", "")).strip() or title_en
+        if not title_en:
+            return Response(
+                {"detail": "An English campaign title is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            prize_value = Decimal(str(request.data.get("prize_value_etb", "0")))
+            ticket_price = Decimal(str(request.data.get("ticket_price_etb")))
+            total_tickets = int(request.data.get("total_tickets"))
+        except (InvalidOperation, TypeError, ValueError):
+            return Response(
+                {"detail": "Prize value, ticket price, and ticket count must be numbers."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if (
+            not prize_value.is_finite()
+            or not ticket_price.is_finite()
+            or prize_value < 0
+            or ticket_price <= 0
+            or total_tickets < 1
+            or total_tickets > 1_000_000
+        ):
+            return Response(
+                {"detail": "Enter a positive ticket price and a ticket count between 1 and 1000000."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        ends_at = parse_datetime(str(request.data.get("ends_at_utc", "")))
+        if ends_at is None:
+            ends_at = timezone.now() + timedelta(days=14)
+        elif timezone.is_naive(ends_at):
+            ends_at = timezone.make_aware(ends_at, timezone.get_current_timezone())
+        category_slug = slugify(str(request.data.get("category_slug", "")))[:60] or "general"
+        category_label_en = str(request.data.get("category_label_en", "")).strip() or category_slug
+        category_label_am = str(request.data.get("category_label_am", "")).strip() or category_label_en
+        category, _ = Category.objects.get_or_create(
+            slug=category_slug,
+            defaults={"label_en": category_label_en, "label_am": category_label_am},
+        )
+        base_slug = slugify(title_en)[:180] or "draw"
+        slug = base_slug
+        suffix = 2
+        while Campaign.objects.filter(slug=slug).exists():
+            slug = f"{base_slug}-{suffix}"
+            suffix += 1
+        campaign = Campaign.objects.create(
+            slug=slug,
+            ownership=Campaign.Ownership.PLATFORM,
+            category=category,
+            title_en=title_en,
+            title_am=title_am,
+            prize_description_en="Official KOKO Lottery prize draw with Chapa ETB checkout.",
+            prize_description_am="የኮኮ ሎተሪ ይፋዊ የሽልማት ዕጣ በቻፓ ክፍያ።",
+            prize_value_etb=prize_value,
+            ticket_price_etb=ticket_price,
+            total_tickets=total_tickets,
+            equipment_image="",
+            image_url=str(request.data.get("image_url", "")).strip(),
+            tiktok_url=str(request.data.get("tiktok_url", "")).strip(),
+            ends_at_utc=ends_at,
+            draw_date_utc=ends_at + timedelta(hours=2),
+            status=Campaign.Status.ACTIVE,
+        )
+        return Response(
+            PublicCampaignSerializer(campaign, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
 class PublicAndAdminDrawResultView(generics.ListCreateAPIView):
     queryset = DrawResult.objects.all().order_by("-draw_timestamp_utc")
     serializer_class = DrawResultSerializer
@@ -266,6 +342,24 @@ class AdminLicenseReviewView(APIView):
         return Response({"status": store.status, "license_status": store.license_status})
 
 
+def _lock_active_campaign(campaign_id):
+    lookup = "" if campaign_id is None else str(campaign_id).strip()
+    queryset = Campaign.objects.select_for_update()
+    if lookup.isdigit():
+        campaign = queryset.filter(
+            pk=int(lookup), status=Campaign.Status.ACTIVE
+        ).first()
+        if campaign:
+            return campaign
+    if lookup:
+        campaign = queryset.filter(
+            slug=lookup, status=Campaign.Status.ACTIVE
+        ).first()
+        if campaign:
+            return campaign
+    raise Campaign.DoesNotExist
+
+
 def _create_payment_order(*, user, campaign_id, ticket_numbers, quantity):
     if not isinstance(ticket_numbers, list) or any(
         type(number) is not int or number < 1 for number in ticket_numbers
@@ -295,9 +389,7 @@ def _create_payment_order(*, user, campaign_id, ticket_numbers, quantity):
         )
     try:
         with transaction.atomic():
-            campaign = Campaign.objects.select_for_update().get(
-                pk=campaign_id, status=Campaign.Status.ACTIVE
-            )
+            campaign = _lock_active_campaign(campaign_id)
             remaining = (
                 campaign.total_tickets
                 - campaign.confirmed_tickets

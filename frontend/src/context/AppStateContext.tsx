@@ -146,7 +146,7 @@ interface AppStateContextValue {
     galleryImages?: string[];
     endsAtUtc?: string;
     tiktokUrl?: string;
-  }) => void;
+  }) => Promise<void>;
   updateCampaignSettings: (params: {
     campaignId: string;
     totalTickets?: number;
@@ -740,7 +740,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const submitAdminCampaign: AppStateContextValue["submitAdminCampaign"] = ({
+  const submitAdminCampaign: AppStateContextValue["submitAdminCampaign"] = async ({
     titleEn,
     titleAm,
     category,
@@ -753,56 +753,31 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     endsAtUtc,
     tiktokUrl,
   }) => {
-    const nowIso = new Date(serverNowMs).toISOString();
     const parsedEndMs = endsAtUtc ? new Date(endsAtUtc).getTime() : NaN;
     const endMs = Number.isFinite(parsedEndMs)
       ? parsedEndMs
       : serverNowMs + 21 * 86400 * 1000;
     const endIso = new Date(endMs).toISOString();
-    const drawIso = new Date(endMs + 2 * 3600 * 1000).toISOString();
-    const cleanTiktok = tiktokUrl?.trim() ? tiktokUrl.trim() : undefined;
-
-    const newCampaign: Campaign = {
-      id: `cmp-plt-${Date.now()}`,
-      slug: `platform-${Date.now()}`,
-      storeId: null,
-      ownership: "platform",
-      organizerName: { en: "Dink Lottery", am: "ድንቅ ሎተሪ" },
-      organizerLicenseNumber: "NLA-PLT-2026-001",
-      organizerLicenseStatus: "approved",
-      title: { en: titleEn, am: titleAm || titleEn },
-      category,
-      location: { en: "Ethiopia", am: "ኢትዮጵያ" },
-      prizeDescription: {
-        en: "Official Dink Lottery verified prize draw with Chapa ETB escrow.",
-        am: "በድንቅ ሎተሪ የተረጋገጠ ይፋዊ የሽልማት ዕጣ።",
-      },
-      prizeValueEtb,
-      ticketPriceEtb,
-      totalTickets,
-      confirmedTickets: 0,
-      reservedTickets: 0,
-      startsAtUtc: nowIso,
-      endsAtUtc: endIso,
-      drawDateUtc: drawIso,
-      imageBase,
-      customImageUrl: galleryImages?.[0] || customImageUrl || undefined,
-      galleryImages,
-      tiktokUrl: cleanTiktok,
-      galleryCaptions: [{ en: titleEn, am: titleAm || titleEn }],
-      status: "active",
-      allowManualNumberPick: true,
-      eligibilityRules: {
-        en: "Open to verified +251 mobile accounts aged 18+.",
-        am: "የተረጋገጠ +251 ስልክ ላላቸው 18+ ተሳታፊዎች ክፍት ነው።",
-      },
-      drawRules: {
-        en: "Audited random draw under dual administrator authorization.",
-        am: "በሁለት አስተዳዳሪዎች ፈቃድ የሚከናወን ኦዲት የተደረገ ዕጣ።",
-      },
-      takenNumbers: [],
-    };
-    setCampaigns((prev) => [newCampaign, ...prev]);
+    const matchedCategory = categories.find((item) => item.id === category);
+    await api.createPlatformCampaign({
+      title_en: titleEn,
+      title_am: titleAm || titleEn,
+      category_slug: category,
+      category_label_en: matchedCategory?.label.en || category,
+      category_label_am: matchedCategory?.label.am || matchedCategory?.label.en || category,
+      prize_value_etb: prizeValueEtb,
+      ticket_price_etb: ticketPriceEtb,
+      total_tickets: totalTickets,
+      image_url: galleryImages?.[0] || customImageUrl || imageBase,
+      ends_at_utc: endIso,
+      tiktok_url: tiktokUrl?.trim() || "",
+    });
+    const [campaignItems, categoryItems] = await Promise.all([
+      api.campaigns(),
+      api.categories(),
+    ]);
+    setCampaigns(campaignItems.map(mapCampaign));
+    setCategories(categoryItems.map(mapCategory));
   };
 
   const updateCampaignSettings: AppStateContextValue["updateCampaignSettings"] = ({
