@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   Lock,
   LogIn,
   ShieldCheck,
@@ -50,6 +51,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [resendSeconds, setResendSeconds] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
 
   const [errors, setErrors] = useState<{
     phone?: string;
@@ -96,6 +98,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   const handleCredentialsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const nextErrors: typeof errors = {};
 
     if (!isValidEthiopianPhone(phoneLocal)) {
@@ -119,6 +122,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
 
     setErrors({});
+    setSubmitting(true);
     try {
       if (mode === "login") {
         const response = await api.login(formatPhoneE164(phoneLocal), password);
@@ -128,17 +132,24 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         completeNavigationAfterAuth(response.user.role);
         return;
       }
-      const response = await api.requestOtp(formatPhoneE164(phoneLocal));
+      await api.requestOtp(formatPhoneE164(phoneLocal));
       setStep("otp");
       setResendSeconds(60);
       toast.success(t("auth.otpTitle"));
     } catch (error) {
-      setErrors({ general: error instanceof Error ? error.message : "Unable to request OTP." });
+      setErrors({
+        general:
+          error instanceof Error ? error.message : t("auth.genericAuthError"),
+      });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     try {
       const response = await api.verifyOtp(
         formatPhoneE164(phoneLocal),
@@ -152,6 +163,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       completeNavigationAfterAuth(response.user.role);
     } catch (error) {
       setErrors({ otp: error instanceof Error ? error.message : t("auth.otpErrorInvalid") });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -409,13 +422,32 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   </>
                 ) : null}
 
+                {errors.general ? (
+                  <p
+                    role="alert"
+                    className="flex items-start gap-1.5 rounded-[8px] bg-[var(--danger-100)] px-3 py-2 text-sm font-medium text-[var(--danger-600)]"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{errors.general}</span>
+                  </p>
+                ) : null}
+
                 <Button
                   type="submit"
                   variant={mode === "signup" ? "accent" : "primary"}
                   size="lg"
+                  disabled={submitting}
+                  aria-busy={submitting}
                   className="w-full rounded-[10px] shadow-sm"
                 >
-                  {mode === "signup" ? (
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                      <span>
+                        {mode === "signup" ? t("auth.sendingOtp") : t("auth.loggingIn")}
+                      </span>
+                    </>
+                  ) : mode === "signup" ? (
                     <>
                       <span>{t("auth.sendOtpButton")}</span>
                       <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -469,8 +501,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   )}
                 </div>
 
-                <Button type="submit" variant="primary" size="lg" className="w-full rounded-[10px]">
-                  {t("auth.verifyOtpButton")}
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  disabled={submitting}
+                  aria-busy={submitting}
+                  className="w-full rounded-[10px]"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                      <span>{t("auth.verifyingOtp")}</span>
+                    </>
+                  ) : (
+                    t("auth.verifyOtpButton")
+                  )}
                 </Button>
 
                 <div className="text-center">
