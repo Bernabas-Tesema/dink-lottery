@@ -212,16 +212,14 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>(INITIAL_CATEGORIES);
   const [stores, setStores] = useState<OrganizerStore[]>([]);
-  const [organizersFeatureEnabled, setOrganizersFeatureEnabledState] = useState<boolean>(true);
+  const [organizersFeatureEnabled, setOrganizersFeatureEnabledState] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [categoryFilter, setCategoryFilter] = useState<CampaignCategory | "all">("all");
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipType | "all">("all");
 
-  const setOrganizersFeatureEnabled = (enabled: boolean) => {
-    setOrganizersFeatureEnabledState(enabled);
-    if (!enabled) {
-      setOwnershipFilter("all");
-    }
+  const setOrganizersFeatureEnabled = (_enabled: boolean) => {
+    setOrganizersFeatureEnabledState(false);
+    setOwnershipFilter("all");
   };
 
   const resetMarketplaceFilters = () => {

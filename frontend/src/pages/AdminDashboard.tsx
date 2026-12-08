@@ -4,8 +4,6 @@ import {
   Award,
   Calendar,
   ExternalLink,
-  Eye,
-  EyeOff,
   ImagePlus,
   Pencil,
   Plus,
@@ -49,8 +47,6 @@ export const AdminDashboard: React.FC = () => {
     categories,
     drawResults,
     auditLog,
-    organizersFeatureEnabled,
-    setOrganizersFeatureEnabled,
     serverNowMs,
     navigate,
     addCategory,
@@ -997,76 +993,6 @@ export const AdminDashboard: React.FC = () => {
               </div>
             </div>
           ))}
-        </div>
-
-        {/* Global Public Organizers Visibility Control (ON / OFF) */}
-        <div className="flex flex-col gap-4 rounded-[12px] border border-[var(--border)] bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div
-              className={
-                organizersFeatureEnabled
-                  ? "mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--emerald-100)] text-[var(--emerald-700)]"
-                  : "mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-subtle)] text-[var(--text-muted)]"
-              }
-            >
-              {organizersFeatureEnabled ? (
-                <Eye className="h-5 w-5" aria-hidden="true" />
-              ) : (
-                <EyeOff className="h-5 w-5" aria-hidden="true" />
-              )}
-            </div>
-            <div className="space-y-0.5">
-              <div className="text-sm font-bold text-[var(--navy-900)]">
-                {t("adminDashboard.organizersVisibilityLabel")}
-              </div>
-              <p className="text-xs text-[var(--text-muted)]">
-                {organizersFeatureEnabled
-                  ? t("adminDashboard.organizersOnHint")
-                  : t("adminDashboard.organizersOffHint")}
-              </p>
-            </div>
-          </div>
-
-          <div
-            role="group"
-            aria-label={t("adminDashboard.organizersVisibilityLabel")}
-            className="inline-flex shrink-0 rounded-[10px] border border-[var(--border)] bg-[var(--bg-subtle)] p-1"
-          >
-            <button
-              type="button"
-              aria-pressed={organizersFeatureEnabled}
-              onClick={() => {
-                if (!organizersFeatureEnabled) {
-                  setOrganizersFeatureEnabled(true);
-                  toast.success(t("adminDashboard.organizersOnHint"));
-                }
-              }}
-              className={
-                organizersFeatureEnabled
-                  ? "min-h-[38px] rounded-[7px] bg-[var(--emerald-600)] px-3.5 text-xs font-semibold text-white shadow-sm cursor-pointer transition-colors"
-                  : "min-h-[38px] rounded-[7px] px-3.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--navy-900)] cursor-pointer transition-colors"
-              }
-            >
-              {t("adminDashboard.organizersOnLabel")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={!organizersFeatureEnabled}
-              onClick={() => {
-                if (organizersFeatureEnabled) {
-                  setOrganizersFeatureEnabled(false);
-                  toast.info(t("adminDashboard.organizersOffHint"));
-                }
-              }}
-              className={
-                !organizersFeatureEnabled
-                  ? "min-h-[38px] rounded-[7px] bg-[var(--navy-900)] px-3.5 text-xs font-semibold text-white shadow-sm cursor-pointer transition-colors"
-                  : "min-h-[38px] rounded-[7px] px-3.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--navy-900)] cursor-pointer transition-colors"
-              }
-            >
-              {t("adminDashboard.organizersOffLabel")}
-            </button>
-          </div>
         </div>
 
         {/* Organized 4-Tab Workspace */}
