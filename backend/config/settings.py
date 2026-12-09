@@ -37,6 +37,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "lottery.middleware.AdminExceptionMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -69,13 +70,27 @@ else:
         }
     }
 
-CACHES = {
-    "default": {
-    "BACKEND": "django_redis.cache.RedisCache",
-    "LOCATION": os.environ.get("REDIS_CACHE_URL", "redis://127.0.0.1:6379/1"),
-    "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+# Admin and the API do not need Redis. A missing local Redis used to be the
+# default cache URL on Render, and any cache read then crashed the request.
+REDIS_CACHE_URL = os.environ.get("REDIS_CACHE_URL", "").strip()
+if REDIS_CACHE_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": REDIS_CACHE_URL,
+            "OPTIONS": {
+                "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "IGNORE_EXCEPTIONS": True,
+            },
+        }
     }
-}
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "koko-lottery",
+        }
+    }
 
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://127.0.0.1:6379/0")
 CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", CELERY_BROKER_URL)
@@ -133,6 +148,7 @@ JAZZMIN_SETTINGS = {
     "welcome_sign": "KOKO Lottery administration",
     "copyright": "KOKO Lottery",
     "show_ui_builder": False,
+    "changeform_format": "single",
     "topmenu_links": [
         {"name": "View API", "url": "/api/v1/campaigns/", "new_window": True},
     ],

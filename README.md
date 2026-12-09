@@ -70,7 +70,7 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-SQLite is used by default for local development. Set `DATABASE_URL` to use PostgreSQL. Configure `CHAPA_SECRET_KEY` and `CHAPA_WEBHOOK_SECRET` before enabling payments. Set `CHAPA_PAYMENT_METHODS` to a comma-separated allow-list of method IDs enabled for your Chapa merchant account (for example, `telebirr,cbebirr`), and set `FRONTEND_BASE_URL` to the deployed frontend origin. The payment-method list is configured from the merchant dashboard; Chapa's published v1 API does not expose an account-specific method-discovery endpoint or a hosted-checkout provider-forcing parameter. The selected provider is recorded as order metadata, while Chapa's hosted checkout remains authoritative for the payment method.
+SQLite is used by default for local development. Set `DATABASE_URL` to use PostgreSQL. Use Python 3.12 (`PYTHON_VERSION=3.12.8` on Render). Startup runs `python manage.py seed_lottery`, which adds categories, platform draws, and one completed result when they are missing. Configure `CHAPA_SECRET_KEY` and `CHAPA_WEBHOOK_SECRET` before enabling payments. Set `CHAPA_PAYMENT_METHODS` to a comma-separated allow-list of method IDs enabled for your Chapa merchant account (for example, `telebirr,cbebirr`), and set `FRONTEND_BASE_URL` to the deployed frontend origin. The payment-method list is configured from the merchant dashboard; Chapa's published v1 API does not expose an account-specific method-discovery endpoint or a hosted-checkout provider-forcing parameter. The selected provider is recorded as order metadata, while Chapa's hosted checkout remains authoritative for the payment method.
 
 ## 6. Frontend
 

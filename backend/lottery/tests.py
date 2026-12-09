@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.core.management import call_command
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient, APIRequestFactory
 
@@ -121,6 +121,67 @@ class ChapaPaymentTests(SimpleTestCase):
         self.assertTrue(verify_webhook_signature(body, payload_signature))
         self.assertTrue(verify_webhook_signature(body, "", static_signature))
         self.assertFalse(verify_webhook_signature(body, "invalid", "invalid"))
+
+
+class AdminPagesSmoke(TestCase):
+    def test_changelist_and_add_pages_load(self):
+        User.objects.create_superuser("+251911000099", "Admin", "pass-1234")
+        client = Client()
+        self.assertTrue(client.login(username="+251911000099", password="pass-1234"))
+        paths = [
+            "/admin/",
+            "/admin/lottery/user/",
+            "/admin/lottery/user/add/",
+            "/admin/lottery/category/",
+            "/admin/lottery/category/add/",
+            "/admin/lottery/campaign/",
+            "/admin/lottery/campaign/add/",
+            "/admin/lottery/organizerstore/",
+            "/admin/lottery/organizerstore/add/",
+            "/admin/lottery/order/",
+            "/admin/lottery/order/add/",
+            "/admin/lottery/ticket/",
+            "/admin/lottery/ticket/add/",
+            "/admin/lottery/drawresult/",
+            "/admin/lottery/drawresult/add/",
+            "/admin/lottery/licenseauditlog/",
+            "/admin/lottery/otpchallenge/",
+            "/admin/lottery/platformsetting/",
+            "/admin/lottery/platformsetting/add/",
+            "/admin/auth/group/",
+        ]
+        for path in paths:
+            response = client.get(path)
+            self.assertEqual(response.status_code, 200, path)
+
+    def test_seed_loads_categories_draws_and_a_result(self):
+        from .models import DrawResult
+
+        call_command("seed_lottery")
+        call_command("seed_lottery")
+        self.assertEqual(Category.objects.count(), 4)
+        self.assertEqual(Campaign.objects.filter(status=Campaign.Status.ACTIVE).count(), 3)
+        self.assertEqual(DrawResult.objects.filter(status="completed").count(), 1)
+        client = Client()
+        User.objects.create_superuser("+251911000098", "Admin", "pass-1234")
+        self.assertTrue(client.login(username="+251911000098", password="pass-1234"))
+        response = client.get("/admin/lottery/campaign/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Bajaj Boxer")
+
+    def test_staff_admin_error_shows_the_exception(self):
+        from django.test import RequestFactory
+
+        from lottery.middleware import AdminExceptionMiddleware
+
+        user = User.objects.create_superuser("+251911000097", "Admin", "pass-1234")
+        request = RequestFactory().get("/admin/lottery/category/")
+        request.user = user
+        response = AdminExceptionMiddleware(lambda req: None).process_exception(
+            request, RuntimeError("category list failed")
+        )
+        self.assertEqual(response.status_code, 500)
+        self.assertContains(response, "category list failed", status_code=500)
 
 
 class AdminEntryTests(TestCase):

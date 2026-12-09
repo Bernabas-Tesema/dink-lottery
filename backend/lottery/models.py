@@ -41,6 +41,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     REQUIRED_FIELDS = ["full_name"]
     objects = UserManager()
 
+    def __str__(self) -> str:
+        return self.phone_e164
+
 
 class OTPChallenge(models.Model):
     phone_e164 = models.CharField(max_length=20)
@@ -54,6 +57,9 @@ class OTPChallenge(models.Model):
     def is_valid(self):
         return self.consumed_at is None and self.expires_at > timezone.now()
 
+    def __str__(self) -> str:
+        return f"{self.phone_e164} ({self.purpose})"
+
 
 class PlatformSetting(models.Model):
     organizers_feature_enabled = models.BooleanField(default=True)
@@ -64,12 +70,18 @@ class PlatformSetting(models.Model):
         setting, _ = cls.objects.get_or_create(pk=1)
         return setting
 
+    def __str__(self) -> str:
+        return "Platform settings"
+
 
 class Category(models.Model):
     slug = models.SlugField(max_length=60, unique=True)
     label_en = models.CharField(max_length=100)
     label_am = models.CharField(max_length=100)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return self.label_en
 
 
 class OrganizerStore(models.Model):
@@ -119,6 +131,9 @@ class OrganizerStore(models.Model):
     agreed_to_platform_fees = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def __str__(self) -> str:
+        return self.name_en
+
 
 class Campaign(models.Model):
     class Ownership(models.TextChoices):
@@ -162,6 +177,9 @@ class Campaign(models.Model):
             models.Index(fields=["category", "status"], name="campaign_category_status_idx"),
         ]
 
+    def __str__(self) -> str:
+        return self.title_en
+
 
 class Order(models.Model):
     class Status(models.TextChoices):
@@ -187,6 +205,9 @@ class Order(models.Model):
             models.Index(fields=["user", "created_at"], name="order_user_date_idx"),
         ]
 
+    def __str__(self) -> str:
+        return self.order_reference
+
 
 class Ticket(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="tickets")
@@ -203,6 +224,9 @@ class Ticket(models.Model):
         indexes = [
             models.Index(fields=["owner", "purchased_at"], name="ticket_owner_date_idx"),
         ]
+
+    def __str__(self) -> str:
+        return self.ticket_code
 
 
 class DrawResult(models.Model):
@@ -237,6 +261,9 @@ class DrawResult(models.Model):
             models.Index(fields=["draw_timestamp_utc"], name="draw_date_idx"),
         ]
 
+    def __str__(self) -> str:
+        return self.title_en
+
 
 class LicenseAuditLog(models.Model):
     store = models.ForeignKey(OrganizerStore, on_delete=models.CASCADE, related_name="audit_logs")
@@ -244,3 +271,6 @@ class LicenseAuditLog(models.Model):
     reason = models.TextField()
     reviewer = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return self.action
