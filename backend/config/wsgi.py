@@ -1,11 +1,15 @@
 import os
 
-from django.core.wsgi import get_wsgi_application
-
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-application = get_wsgi_application()
 
-# Render's start command may not call collectstatic. Gather admin assets on boot.
+# Collect admin CSS and JavaScript before WhiteNoise indexes STATIC_ROOT.
+import django
+
+django.setup()
 from django.core.management import call_command
 
 call_command("collectstatic", interactive=False, verbosity=0)
+
+from django.core.wsgi import get_wsgi_application
+
+application = get_wsgi_application()
