@@ -9,6 +9,7 @@ django.setup()
 from django.core.management import call_command
 
 call_command("collectstatic", interactive=False, verbosity=0)
+call_command("ensure_admin")
 
 from django.core.wsgi import get_wsgi_application
 

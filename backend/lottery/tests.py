@@ -1,10 +1,12 @@
 import hashlib
 import hmac
+import os
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient, APIRequestFactory
@@ -119,6 +121,31 @@ class ChapaPaymentTests(SimpleTestCase):
         self.assertTrue(verify_webhook_signature(body, payload_signature))
         self.assertTrue(verify_webhook_signature(body, "", static_signature))
         self.assertFalse(verify_webhook_signature(body, "invalid", "invalid"))
+
+
+class EnsureAdminTests(TestCase):
+    def test_env_phone_and_password_can_log_into_django_admin(self):
+        from django.test import Client
+
+        with patch.dict(
+            os.environ,
+            {
+                "DJANGO_SUPERUSER_PHONE": "0979858938",
+                "DJANGO_SUPERUSER_PASSWORD": "admin-password",
+            },
+            clear=False,
+        ):
+            call_command("ensure_admin")
+
+        user = User.objects.get(phone_e164="+251979858938")
+        self.assertTrue(user.is_staff)
+        self.assertTrue(user.check_password("admin-password"))
+
+        client = Client()
+        logged_in = client.login(username="+251979858938", password="admin-password")
+        self.assertTrue(logged_in)
+        admin_page = client.get("/admin/")
+        self.assertEqual(admin_page.status_code, 200)
 
 
 class PaymentOrderTests(TestCase):
