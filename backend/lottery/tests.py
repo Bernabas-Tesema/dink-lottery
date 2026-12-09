@@ -123,6 +123,18 @@ class ChapaPaymentTests(SimpleTestCase):
         self.assertFalse(verify_webhook_signature(body, "invalid", "invalid"))
 
 
+class AdminEntryTests(TestCase):
+    def test_missing_profile_and_favicon_go_to_admin(self):
+        client = APIClient()
+        self.assertEqual(client.get("/accounts/profile/").status_code, 302)
+        self.assertEqual(client.get("/accounts/profile/")["Location"], "/admin/")
+        self.assertEqual(client.get("/profile/").status_code, 302)
+        self.assertEqual(client.get("/profile/")["Location"], "/admin/")
+        favicon = client.get("/favicon.ico")
+        self.assertEqual(favicon.status_code, 302)
+        self.assertEqual(favicon["Location"], "/static/vendor/adminlte/img/AdminLTELogo.png")
+
+
 class EnsureAdminTests(TestCase):
     def test_env_phone_and_password_can_log_into_django_admin(self):
         from django.test import Client
