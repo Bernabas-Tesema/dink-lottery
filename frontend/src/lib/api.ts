@@ -8,7 +8,12 @@ import type {
   UserRole,
 } from "../types/lottery";
 
-const API_BASE = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api/v1").replace(/\/$/, "");
+function apiBase() {
+  const raw = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api/v1").replace(/\/$/, "");
+  return raw.endsWith("/api/v1") ? raw : `${raw}/api/v1`;
+}
+
+const API_BASE = apiBase();
 const ACCESS_TOKEN_KEY = "dink_access_token";
 const REFRESH_TOKEN_KEY = "dink_refresh_token";
 

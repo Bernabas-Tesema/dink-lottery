@@ -123,6 +123,35 @@ class ChapaPaymentTests(SimpleTestCase):
         self.assertFalse(verify_webhook_signature(body, "invalid", "invalid"))
 
 
+class PublicApiCorsTests(TestCase):
+    origin = "https://dink-lottery-1-hdm3.onrender.com"
+
+    def test_marketplace_paths_allow_the_render_frontend(self):
+        for path in ("/campaigns/", "/api/v1/campaigns/", "/categories/", "/results/"):
+            response = self.client.get(path, HTTP_ORIGIN=self.origin)
+            self.assertEqual(response.status_code, 200, path)
+            self.assertEqual(response["Access-Control-Allow-Origin"], self.origin, path)
+
+    def test_login_preflight_allows_the_render_frontend(self):
+        response = self.client.options(
+            "/auth/login/",
+            HTTP_ORIGIN=self.origin,
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS="content-type",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Access-Control-Allow-Origin"], self.origin)
+
+    def test_unknown_origin_is_not_allowed(self):
+        response = self.client.get("/campaigns/", HTTP_ORIGIN="https://evil.example")
+        self.assertNotIn("Access-Control-Allow-Origin", response)
+
+    def test_site_root_still_opens_admin_login(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/admin/login/", response["Location"])
+
+
 class AdminPagesSmoke(TestCase):
     def test_changelist_and_add_pages_load(self):
         User.objects.create_superuser("+251911000099", "Admin", "pass-1234")

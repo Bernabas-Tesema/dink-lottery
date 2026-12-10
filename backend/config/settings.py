@@ -130,14 +130,23 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-CORS_ALLOWED_ORIGINS = [
-    origin.strip() for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",")
-    if origin.strip()
+def _origins(name, defaults):
+    configured = [
+        origin.strip() for origin in os.environ.get(name, "").split(",") if origin.strip()
+    ]
+    return list(dict.fromkeys([*configured, *defaults]))
+
+
+# The public site is served from its own Render URL and calls this API.
+RENDER_FRONTEND_ORIGINS = [
+    "https://dink-lottery-1-hdm3.onrender.com",
+    "https://dink-lottery-1.onrender.com",
 ]
-CSRF_TRUSTED_ORIGINS = [
-    origin.strip() for origin in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",")
-    if origin.strip()
+CORS_ALLOWED_ORIGINS = _origins("CORS_ALLOWED_ORIGINS", RENDER_FRONTEND_ORIGINS)
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://dink-lottery[a-z0-9-]*\.onrender\.com$",
 ]
+CSRF_TRUSTED_ORIGINS = _origins("CSRF_TRUSTED_ORIGINS", RENDER_FRONTEND_ORIGINS)
 CSRF_COOKIE_SECURE = os.environ.get("CSRF_COOKIE_SECURE", "False").lower() == "true"
 SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "False").lower() == "true"
 
