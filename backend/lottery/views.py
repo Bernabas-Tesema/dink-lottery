@@ -360,6 +360,27 @@ def _lock_active_campaign(campaign_id):
     raise Campaign.DoesNotExist
 
 
+PENDING_ORDER_HOLD = timedelta(minutes=30)
+
+
+def _same_ticket_selection(stored, requested):
+    return sorted(stored or []) == sorted(requested or [])
+
+
+def _pending_ticket_count(campaign):
+    held = 0
+    for numbers in Order.objects.filter(
+        campaign=campaign, status=Order.Status.PENDING
+    ).values_list("ticket_numbers", flat=True):
+        held += len(numbers or [])
+    return held
+
+
+def _release_pending_order(order):
+    order.status = Order.Status.FAILED
+    order.save(update_fields=["status"])
+
+
 def _create_payment_order(*, user, campaign_id, ticket_numbers, quantity):
     if not isinstance(ticket_numbers, list) or any(
         type(number) is not int or number < 1 for number in ticket_numbers
@@ -390,6 +411,35 @@ def _create_payment_order(*, user, campaign_id, ticket_numbers, quantity):
     try:
         with transaction.atomic():
             campaign = _lock_active_campaign(campaign_id)
+            if ticket_numbers and any(
+                number > campaign.total_tickets for number in ticket_numbers
+            ):
+                return None, Response(
+                    {"detail": "A ticket number is outside the campaign range."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            now = timezone.now()
+            reusable = None
+            pending_orders = Order.objects.select_for_update().filter(
+                campaign=campaign, status=Order.Status.PENDING
+            )
+            for pending in pending_orders:
+                mine = pending.user_id == user.id
+                same_selection = (
+                    _same_ticket_selection(pending.ticket_numbers, ticket_numbers)
+                    if ticket_numbers
+                    else len(pending.ticket_numbers or []) == count
+                )
+                expired = pending.created_at <= now - PENDING_ORDER_HOLD
+                if mine and same_selection:
+                    reusable = pending
+                    continue
+                if not pending.checkout_url and (expired or mine):
+                    _release_pending_order(pending)
+            campaign.reserved_tickets = _pending_ticket_count(campaign)
+            campaign.save(update_fields=["reserved_tickets"])
+            if reusable is not None:
+                return reusable, None
             remaining = (
                 campaign.total_tickets
                 - campaign.confirmed_tickets
@@ -399,13 +449,6 @@ def _create_payment_order(*, user, campaign_id, ticket_numbers, quantity):
                 return None, Response(
                     {"detail": "Not enough tickets available."},
                     status=status.HTTP_409_CONFLICT,
-                )
-            if ticket_numbers and any(
-                number > campaign.total_tickets for number in ticket_numbers
-            ):
-                return None, Response(
-                    {"detail": "A ticket number is outside the campaign range."},
-                    status=status.HTTP_400_BAD_REQUEST,
                 )
             pending_numbers = Order.objects.filter(
                 campaign=campaign, status=Order.Status.PENDING

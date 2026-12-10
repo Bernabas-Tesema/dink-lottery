@@ -323,6 +323,74 @@ class PaymentOrderTests(TestCase):
         self.assertEqual(order.json()["ticket_numbers"], [4])
         self.assertEqual(Order.objects.filter(user=self.customer).count(), 1)
 
+        again = self.customer_client.post(
+            "/api/v1/payments/orders/",
+            {"campaign_id": campaign_id, "ticket_numbers": [4], "quantity": 1},
+            format="json",
+        )
+        self.assertEqual(again.status_code, 201, again.content)
+        self.assertEqual(again.json()["order_reference"], order.json()["order_reference"])
+        self.assertEqual(Campaign.objects.get(pk=campaign_id).reserved_tickets, 1)
+
+        changed = self.customer_client.post(
+            "/api/v1/payments/orders/",
+            {"campaign_id": campaign_id, "ticket_numbers": [5], "quantity": 1},
+            format="json",
+        )
+        self.assertEqual(changed.status_code, 201, changed.content)
+        self.assertNotEqual(
+            changed.json()["order_reference"], order.json()["order_reference"]
+        )
+        self.assertEqual(Campaign.objects.get(pk=campaign_id).reserved_tickets, 1)
+        self.assertEqual(
+            Order.objects.get(order_reference=order.json()["order_reference"]).status,
+            Order.Status.FAILED,
+        )
+
+    def test_expired_and_stuck_holds_do_not_block_a_new_order(self):
+        created = self.admin_client.post(
+            "/api/v1/admin/campaigns/",
+            {
+                "title_en": "Samsung TV",
+                "title_am": "ቲቪ",
+                "category_slug": "electronics",
+                "category_label_en": "Electronics",
+                "category_label_am": "ኤሌክትሮኒክስ",
+                "prize_value_etb": "65000",
+                "ticket_price_etb": "20",
+                "total_tickets": 5,
+            },
+            format="json",
+        )
+        campaign = Campaign.objects.get(pk=created.json()["id"])
+        other = User.objects.create_user(
+            phone_e164="+251911000003",
+            full_name="Other",
+            password="customer-password",
+        )
+        stale = Order.objects.create(
+            user=other,
+            campaign=campaign,
+            order_reference="DINK-STALE",
+            ticket_numbers=[1],
+            total_etb=Decimal("20.00"),
+        )
+        Order.objects.filter(pk=stale.pk).update(
+            created_at=timezone.now() - timedelta(minutes=31)
+        )
+        campaign.reserved_tickets = campaign.total_tickets
+        campaign.save(update_fields=["reserved_tickets"])
+
+        order = self.customer_client.post(
+            "/api/v1/payments/orders/",
+            {"campaign_id": campaign.id, "ticket_numbers": [1], "quantity": 1},
+            format="json",
+        )
+        self.assertEqual(order.status_code, 201, order.content)
+        self.assertEqual(order.json()["ticket_numbers"], [1])
+        campaign.refresh_from_db()
+        self.assertEqual(campaign.reserved_tickets, 1)
+
     @override_settings(CHAPA_PAYMENT_METHODS="telebirr", FRONTEND_BASE_URL="http://localhost:3000")
     @patch("lottery.views.initialize_payment")
     def test_initialize_uses_https_return_and_a_complete_customer(self, initialize_payment):
