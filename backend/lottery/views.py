@@ -483,7 +483,7 @@ def _create_payment_order(*, user, campaign_id, ticket_numbers, quantity):
             order = Order.objects.create(
                 user=user,
                 campaign=campaign,
-                order_reference=f"DINK-{secrets.token_hex(12).upper()}",
+                order_reference=f"DINK-{secrets.token_hex(6).upper()}",
                 ticket_numbers=assigned_numbers,
                 total_etb=campaign.ticket_price_etb * count,
             )
@@ -590,6 +590,9 @@ class ChapaInitializeView(APIView):
             if error_response:
                 return error_response
 
+        tx_ref = order.order_reference
+        if len(tx_ref) > 20:
+            tx_ref = f"DINK-{secrets.token_hex(6).upper()}"
         name_parts = (request.user.full_name or "Customer").split()
         digits = "".join(
             character for character in request.user.phone_e164 if character.isdigit()
@@ -600,7 +603,8 @@ class ChapaInitializeView(APIView):
                 email=f"{digits or 'customer'}@customers.dinklottery.et",
                 first_name=name_parts[0] if name_parts else "Customer",
                 last_name=" ".join(name_parts[1:]) if len(name_parts) > 1 else "Customer",
-                tx_ref=order.order_reference,
+                phone_number=f"+{digits}" if digits else "",
+                tx_ref=tx_ref,
                 callback_url=request.build_absolute_uri("/api/v1/payments/webhook/"),
                 return_url=(
                     f"{_frontend_base(request)}/?payment_ref={order.order_reference}"
@@ -611,9 +615,10 @@ class ChapaInitializeView(APIView):
             return Response(
                 {"detail": str(error)}, status=status.HTTP_503_SERVICE_UNAVAILABLE
             )
-        order.chapa_reference = payment.get("tx_ref", order.order_reference)
+        order.order_reference = tx_ref
+        order.chapa_reference = payment.get("chapa_reference") or tx_ref
         order.checkout_url = payment["checkout_url"]
-        order.save(update_fields=["payment_method", "chapa_reference", "checkout_url"])
+        order.save(update_fields=["order_reference", "payment_method", "chapa_reference", "checkout_url"])
         return Response(
             {
                 "order_reference": order.order_reference,
@@ -641,14 +646,21 @@ def _verified_chapa_data(order):
 def _verified_chapa_data_from_response(order, data):
     try:
         amount = Decimal(str(data.get("amount")))
+        etb = Decimal(str(order.total_etb)).quantize(Decimal("0.01"))
+        cents = (etb * 100).quantize(Decimal("1"))
     except (InvalidOperation, TypeError, ValueError) as error:
         raise ChapaError("Chapa returned an invalid payment amount.") from error
+    reference = data.get("merchant_reference") or data.get("tx_ref")
+    stored_chapa_reference = getattr(order, "chapa_reference", "")
+    reference_matches = reference == order.order_reference or (
+        stored_chapa_reference and data.get("chapa_reference") == stored_chapa_reference
+    )
     if (
         not amount.is_finite()
         or str(data.get("status", "")).lower() != "success"
-        or amount != order.total_etb
+        or amount not in {etb, cents}
         or str(data.get("currency", "")).upper() != "ETB"
-        or data.get("tx_ref") != order.order_reference
+        or not reference_matches
     ):
         raise ChapaError("Chapa payment details do not match this order.")
     return data
@@ -776,7 +788,13 @@ class ChapaWebhookView(APIView):
             request.headers.get("Chapa-Signature"),
         ):
             return Response({"detail": "Invalid webhook signature."}, status=status.HTTP_403_FORBIDDEN)
-        reference = request.data.get("tx_ref")
+        payload = request.data.get("data") if isinstance(request.data.get("data"), dict) else {}
+        reference = (
+            request.data.get("merchant_reference")
+            or request.data.get("tx_ref")
+            or payload.get("merchant_reference")
+            or payload.get("tx_ref")
+        )
         order = Order.objects.filter(order_reference=reference).first()
         if not order:
             return Response(
@@ -784,7 +802,9 @@ class ChapaWebhookView(APIView):
             )
         if order.status == Order.Status.PAID:
             return Response({"status": "accepted"})
-        event_status = str(request.data.get("status", "")).lower()
+        event_status = str(
+            payload.get("status") or request.data.get("status") or ""
+        ).lower()
         if event_status == "success":
             try:
                 _verified_chapa_data(order)

@@ -171,7 +171,7 @@ def _secret(name):
 
 CHAPA_SECRET_KEY = _secret("CHAPA_SECRET_KEY")
 CHAPA_WEBHOOK_SECRET = _secret("CHAPA_WEBHOOK_SECRET")
-CHAPA_BASE_URL = os.environ.get("CHAPA_BASE_URL", "https://api.chapa.co/v1").rstrip("/")
+CHAPA_BASE_URL = os.environ.get("CHAPA_BASE_URL", "https://api.chapa.global/v2").rstrip("/")
 # Render terminates TLS. Without this, the Chapa callback is built as http:// and Chapa rejects it.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = True

@@ -1,8 +1,13 @@
 import hashlib
 import hmac
+import logging
+from decimal import Decimal, InvalidOperation
+from urllib.parse import quote
 
 import requests
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 
 class ChapaError(Exception):
@@ -52,6 +57,24 @@ def available_payment_methods():
     ]
 
 
+def etb_to_cents(amount):
+    try:
+        cents = (Decimal(str(amount)) * 100).quantize(Decimal("1"))
+    except (InvalidOperation, TypeError, ValueError) as error:
+        raise ChapaError("Payment amount is invalid.") from error
+    if not cents.is_finite() or cents != cents.to_integral_value() or int(cents) < 100:
+        raise ChapaError("Chapa requires a minimum payment of 1.00 ETB.")
+    return int(cents)
+
+
+def _uses_v2():
+    return settings.CHAPA_BASE_URL.rstrip("/").endswith("/v2")
+
+
+def _auth_headers():
+    return {"Authorization": f"Bearer {settings.CHAPA_SECRET_KEY}"}
+
+
 def _chapa_message(payload, fallback):
     if not isinstance(payload, dict):
         return fallback
@@ -67,63 +90,113 @@ def _chapa_message(payload, fallback):
                 parts.append(f"{key}: {value}")
         if parts:
             return "; ".join(parts)
+    error = payload.get("error")
+    if isinstance(error, dict):
+        detail = error.get("message") or error.get("code")
+        if detail:
+            return str(detail)
     return fallback
 
 
-def initialize_payment(
-    *, amount, email, first_name, last_name, tx_ref, callback_url, return_url,
-    payment_method=None,
-):
-    if not settings.CHAPA_SECRET_KEY:
-        raise ChapaError(
-            "CHAPA_SECRET_KEY is not configured on the backend."
-        )
-    payload = {
-        "amount": str(amount),
-        "currency": "ETB",
-        "email": email,
-        "first_name": (first_name or "Customer")[:50],
-        "last_name": (last_name or "Customer")[:50],
-        "tx_ref": tx_ref,
-        "callback_url": callback_url,
-        "return_url": return_url,
-    }
-    if payment_method:
-        payload["meta"] = {"selected_payment_method": payment_method}
-    try:
-        response = requests.post(
-            f"{settings.CHAPA_BASE_URL}/transaction/initialize",
-            headers={"Authorization": f"Bearer {settings.CHAPA_SECRET_KEY}"},
-            json=payload,
-            timeout=15,
-        )
-    except requests.RequestException as error:
-        raise ChapaError("Chapa payment initialization failed.") from error
+def _read_response(response, fallback):
     try:
         body = response.json()
     except ValueError:
         body = {}
     if response.status_code >= 400 or not isinstance(body, dict):
-        raise ChapaError(_chapa_message(body, "Chapa payment initialization failed."))
-    checkout_url = str((body.get("data") or {}).get("checkout_url") or "")
+        logger.error(
+            "Chapa request failed with %s: %s",
+            response.status_code,
+            (response.text or "")[:500],
+        )
+        raise ChapaError(
+            _chapa_message(body, f"{fallback} ({response.status_code}).")
+        )
+    return body
+
+
+def initialize_payment(
+    *, amount, email, first_name, last_name, tx_ref, callback_url, return_url,
+    payment_method=None, phone_number="",
+):
+    if not settings.CHAPA_SECRET_KEY:
+        raise ChapaError("CHAPA_SECRET_KEY is not configured on the backend.")
+    if len(tx_ref) > 20:
+        raise ChapaError("Payment reference must be 20 characters or fewer.")
+    if _uses_v2():
+        payload = {
+            "amount": etb_to_cents(amount),
+            "currency": "ETB",
+            "merchant_reference": tx_ref,
+            "customer": {
+                "first_name": (first_name or "Customer")[:50],
+                "last_name": (last_name or "Customer")[:50],
+                "email": email,
+            },
+            "meta": {"order_reference": tx_ref},
+            "customization": {
+                "title": "KOKO Lottery",
+                "description": f"Ticket payment {tx_ref}",
+            },
+        }
+        if phone_number:
+            payload["customer"]["phone_number"] = phone_number
+        if payment_method:
+            payload["preferred_payment_methods"] = [payment_method]
+            payload["meta"]["selected_payment_method"] = payment_method
+        url = f"{settings.CHAPA_BASE_URL}/payments/hosted"
+        headers = {**_auth_headers(), "Idempotency-Key": tx_ref}
+    else:
+        payload = {
+            "amount": str(amount),
+            "currency": "ETB",
+            "email": email,
+            "first_name": (first_name or "Customer")[:50],
+            "last_name": (last_name or "Customer")[:50],
+            "tx_ref": tx_ref,
+            "customization": {
+                "title": "KOKO Lottery",
+                "description": f"Ticket payment {tx_ref}",
+            },
+        }
+        if phone_number:
+            payload["phone_number"] = phone_number
+        if payment_method:
+            payload["meta"] = {"selected_payment_method": payment_method}
+        url = f"{settings.CHAPA_BASE_URL}/transaction/initialize"
+        headers = _auth_headers()
+    if str(callback_url).startswith("https://"):
+        payload["callback_url"] = callback_url
+    if str(return_url).startswith("https://"):
+        payload["return_url"] = return_url
+    try:
+        response = requests.post(url, headers=headers, json=payload, timeout=20)
+    except requests.RequestException as error:
+        raise ChapaError("Chapa could not be reached.") from error
+    body = _read_response(response, "Chapa payment initialization failed")
+    data = body.get("data") if isinstance(body.get("data"), dict) else {}
+    checkout_url = str(data.get("checkout_url") or "")
     if body.get("status") != "success" or not checkout_url:
         raise ChapaError(_chapa_message(body, "Chapa did not return a checkout URL."))
-    return body["data"]
+    chapa_reference = checkout_url.rstrip("/").rsplit("/", 1)[-1]
+    data["checkout_url"] = checkout_url
+    data["chapa_reference"] = chapa_reference
+    data["tx_ref"] = tx_ref
+    return data
 
 
 def verify_payment(tx_ref):
     if not settings.CHAPA_SECRET_KEY:
         raise ChapaError("CHAPA_SECRET_KEY is not configured.")
+    if _uses_v2():
+        url = f"{settings.CHAPA_BASE_URL}/payments/{quote(tx_ref, safe='')}/verify"
+    else:
+        url = f"{settings.CHAPA_BASE_URL}/transaction/verify/{quote(tx_ref, safe='')}"
     try:
-        response = requests.get(
-            f"{settings.CHAPA_BASE_URL}/transaction/verify/{tx_ref}",
-            headers={"Authorization": f"Bearer {settings.CHAPA_SECRET_KEY}"},
-            timeout=15,
-        )
-        response.raise_for_status()
-        payload = response.json()
-    except (requests.RequestException, ValueError) as error:
+        response = requests.get(url, headers=_auth_headers(), timeout=20)
+    except requests.RequestException as error:
         raise ChapaError("Chapa payment verification failed.") from error
+    payload = _read_response(response, "Chapa payment verification failed")
     data = payload.get("data")
     if payload.get("status") != "success" or not isinstance(data, dict):
         raise ChapaError("Chapa did not return a verified transaction.")

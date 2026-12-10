@@ -124,12 +124,16 @@ class ChapaPaymentTests(SimpleTestCase):
         self.assertTrue(verify_webhook_signature(body, "", static_signature))
         self.assertFalse(verify_webhook_signature(body, "invalid", "invalid"))
 
-    @override_settings(CHAPA_SECRET_KEY="secret", CHAPA_BASE_URL="https://api.chapa.co/v1")
+    @override_settings(CHAPA_SECRET_KEY="secret", CHAPA_BASE_URL="https://api.chapa.global/v2")
     @patch("lottery.services.chapa.requests.post")
-    def test_chapa_rejection_message_is_kept(self, post):
+    def test_chapa_v2_checkout_uses_cents_and_keeps_the_error(self, post):
         post.return_value = SimpleNamespace(
             status_code=401,
-            json=lambda: {"message": "Invalid API Key", "status": "failed"},
+            text="unauthorized",
+            json=lambda: {
+                "status": "error",
+                "message": "Invalid API key or User does not exist",
+            },
         )
         with self.assertRaises(ChapaError) as caught:
             initialize_payment(
@@ -140,8 +144,16 @@ class ChapaPaymentTests(SimpleTestCase):
                 tx_ref="DINK-TEST",
                 callback_url="https://example.com/api/v1/payments/webhook/",
                 return_url="https://example.com/?payment_ref=DINK-TEST",
+                payment_method="telebirr",
+                phone_number="+251911000002",
             )
-        self.assertEqual(str(caught.exception), "Invalid API Key")
+        self.assertEqual(str(caught.exception), "Invalid API key or User does not exist")
+        sent = post.call_args
+        self.assertEqual(sent.args[0], "https://api.chapa.global/v2/payments/hosted")
+        self.assertEqual(sent.kwargs["json"]["amount"], 1000)
+        self.assertEqual(sent.kwargs["json"]["merchant_reference"], "DINK-TEST")
+        self.assertEqual(sent.kwargs["headers"]["Idempotency-Key"], "DINK-TEST")
+        self.assertEqual(sent.kwargs["json"]["preferred_payment_methods"], ["telebirr"])
 
 
 class PublicApiCorsTests(TestCase):
