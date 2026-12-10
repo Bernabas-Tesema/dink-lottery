@@ -547,17 +547,20 @@ class ChapaInitializeView(APIView):
             if error_response:
                 return error_response
 
+        name_parts = (request.user.full_name or "Customer").split()
+        digits = "".join(
+            character for character in request.user.phone_e164 if character.isdigit()
+        )
         try:
             payment = initialize_payment(
                 amount=order.total_etb,
-                email=request.user.phone_e164 + "@dink.local",
-                first_name=request.user.full_name,
-                last_name="",
+                email=f"{digits or 'customer'}@customers.dinklottery.et",
+                first_name=name_parts[0] if name_parts else "Customer",
+                last_name=" ".join(name_parts[1:]) if len(name_parts) > 1 else "Customer",
                 tx_ref=order.order_reference,
                 callback_url=request.build_absolute_uri("/api/v1/payments/webhook/"),
                 return_url=(
-                    f"{settings.FRONTEND_BASE_URL}/"
-                    f"?payment_ref={order.order_reference}"
+                    f"{_frontend_base(request)}/?payment_ref={order.order_reference}"
                 ),
                 payment_method=payment_method or None,
             )
@@ -575,6 +578,16 @@ class ChapaInitializeView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+def _frontend_base(request):
+    configured = settings.FRONTEND_BASE_URL.rstrip("/")
+    origin = request.headers.get("Origin", "").rstrip("/")
+    if configured.startswith("https://"):
+        return configured
+    if origin.startswith("https://") and origin in set(settings.CORS_ALLOWED_ORIGINS):
+        return origin
+    return configured
 
 
 def _verified_chapa_data(order):

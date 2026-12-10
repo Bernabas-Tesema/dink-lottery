@@ -162,9 +162,19 @@ JAZZMIN_SETTINGS = {
         {"name": "View API", "url": "/api/v1/campaigns/", "new_window": True},
     ],
 }
-CHAPA_SECRET_KEY = os.environ.get("CHAPA_SECRET_KEY", "")
-CHAPA_WEBHOOK_SECRET = os.environ.get("CHAPA_WEBHOOK_SECRET", "")
-CHAPA_BASE_URL = os.environ.get("CHAPA_BASE_URL", "https://api.chapa.co/v1")
+def _secret(name):
+    value = os.environ.get(name, "").strip()
+    if value.lower().startswith("bearer "):
+        value = value[7:].strip()
+    return value
+
+
+CHAPA_SECRET_KEY = _secret("CHAPA_SECRET_KEY")
+CHAPA_WEBHOOK_SECRET = _secret("CHAPA_WEBHOOK_SECRET")
+CHAPA_BASE_URL = os.environ.get("CHAPA_BASE_URL", "https://api.chapa.co/v1").rstrip("/")
+# Render terminates TLS. Without this, the Chapa callback is built as http:// and Chapa rejects it.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = True
 CHAPA_PAYMENT_METHODS = os.environ.get("CHAPA_PAYMENT_METHODS", "")
 FRONTEND_BASE_URL = os.environ.get("FRONTEND_BASE_URL", "http://localhost:3000").rstrip("/")
 SMSHUB_API_KEY = os.environ.get("SMSHUB_API_KEY", "")

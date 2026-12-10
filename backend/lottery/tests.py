@@ -12,7 +12,9 @@ from django.utils import timezone
 from rest_framework.test import APIClient, APIRequestFactory
 
 from .models import Campaign, Category, OTPChallenge, Order, Ticket, User
-from .services.chapa import ChapaError, available_payment_methods, verify_webhook_signature
+from .services.chapa import (
+    ChapaError, available_payment_methods, initialize_payment, verify_webhook_signature,
+)
 from .views import ChapaWebhookView, _verified_chapa_data_from_response
 
 
@@ -121,6 +123,25 @@ class ChapaPaymentTests(SimpleTestCase):
         self.assertTrue(verify_webhook_signature(body, payload_signature))
         self.assertTrue(verify_webhook_signature(body, "", static_signature))
         self.assertFalse(verify_webhook_signature(body, "invalid", "invalid"))
+
+    @override_settings(CHAPA_SECRET_KEY="secret", CHAPA_BASE_URL="https://api.chapa.co/v1")
+    @patch("lottery.services.chapa.requests.post")
+    def test_chapa_rejection_message_is_kept(self, post):
+        post.return_value = SimpleNamespace(
+            status_code=401,
+            json=lambda: {"message": "Invalid API Key", "status": "failed"},
+        )
+        with self.assertRaises(ChapaError) as caught:
+            initialize_payment(
+                amount="10.00",
+                email="251911000002@customers.dinklottery.et",
+                first_name="Customer",
+                last_name="Customer",
+                tx_ref="DINK-TEST",
+                callback_url="https://example.com/api/v1/payments/webhook/",
+                return_url="https://example.com/?payment_ref=DINK-TEST",
+            )
+        self.assertEqual(str(caught.exception), "Invalid API Key")
 
 
 class PublicApiCorsTests(TestCase):
@@ -301,6 +322,52 @@ class PaymentOrderTests(TestCase):
         self.assertEqual(order.status_code, 201, order.content)
         self.assertEqual(order.json()["ticket_numbers"], [4])
         self.assertEqual(Order.objects.filter(user=self.customer).count(), 1)
+
+    @override_settings(CHAPA_PAYMENT_METHODS="telebirr", FRONTEND_BASE_URL="http://localhost:3000")
+    @patch("lottery.views.initialize_payment")
+    def test_initialize_uses_https_return_and_a_complete_customer(self, initialize_payment):
+        initialize_payment.return_value = {
+            "checkout_url": "https://checkout.chapa.co/checkout/test",
+            "tx_ref": "DINK-1",
+        }
+        created = self.admin_client.post(
+            "/api/v1/admin/campaigns/",
+            {
+                "title_en": "Bajaj Boxer",
+                "title_am": "ባጃጅ",
+                "category_slug": "vehicles",
+                "category_label_en": "Vehicles",
+                "category_label_am": "ተሽከርካሪ",
+                "prize_value_etb": "285000",
+                "ticket_price_etb": "200",
+                "total_tickets": 20,
+            },
+            format="json",
+        )
+        campaign_id = created.json()["id"]
+        order = self.customer_client.post(
+            "/api/v1/payments/orders/",
+            {"campaign_id": campaign_id, "ticket_numbers": [5], "quantity": 1},
+            format="json",
+        )
+        response = self.customer_client.post(
+            "/payments/initialize/",
+            {
+                "order_reference": order.json()["order_reference"],
+                "payment_method": "telebirr",
+            },
+            format="json",
+            HTTP_ORIGIN="https://dink-lottery-1-hdm3.onrender.com",
+            HTTP_X_FORWARDED_PROTO="https",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        sent = initialize_payment.call_args.kwargs
+        self.assertEqual(sent["last_name"], "Customer")
+        self.assertEqual(sent["email"], "251911000002@customers.dinklottery.et")
+        self.assertTrue(sent["callback_url"].startswith("https://"))
+        self.assertTrue(
+            sent["return_url"].startswith("https://dink-lottery-1-hdm3.onrender.com/")
+        )
 
 
 class ChapaWebhookTests(TestCase):
