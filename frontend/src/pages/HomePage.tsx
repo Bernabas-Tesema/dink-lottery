@@ -139,11 +139,7 @@ export const HomePage: React.FC = () => {
       {/* Hero Section */}
       <section className="container-marketplace pt-14 pb-16 lg:pt-24 lg:pb-20">
         <div className="mx-auto max-w-3xl text-center">
-          <p className="k-rv text-xs font-extrabold uppercase tracking-[0.18em] text-[var(--k-amber)] sm:text-sm">
-            {t("brand.tagline")}
-          </p>
-
-          <h1 className="k-rv mt-4 text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-6xl lg:text-7xl">
+          <h1 className="k-rv text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-6xl lg:text-7xl">
             <span className="k-grad">{t("hero.title")}</span>
           </h1>
 
