@@ -1,66 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
-  Dices,
   FileCheck2,
-  Moon,
   Search,
   ShieldCheck,
   Smartphone,
   Sparkles,
-  Sun,
   Ticket,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CampaignCard } from "../components/CampaignCard";
 import { useAppState } from "../context/AppStateContext";
+import { useLandingTheme } from "../lib/useLandingTheme";
 import { cn, formatETB } from "../lib/utils";
 import type { CampaignCategory, LanguageCode } from "../types/lottery";
-
-const GLOBE_COLORS = [
-  "#8b5cf6",
-  "#ff4d9d",
-  "#ffb627",
-  "#27d9f0",
-  "#4ade80",
-  "#f472b6",
-  "#60a5fa",
-  "#fb923c",
-];
-
-interface GlobeBall {
-  id: number;
-  num: number;
-  color: string;
-  left: string;
-  top: string;
-  x1: string;
-  y1: string;
-  x2: string;
-  y2: string;
-  x3: string;
-  y3: string;
-  duration: string;
-}
-
-function createGlobeBalls(): GlobeBall[] {
-  const randOffset = () => `${Math.round((Math.random() - 0.5) * 210)}px`;
-  return Array.from({ length: 14 }, (_, i) => ({
-    id: i,
-    num: 1 + Math.floor(Math.random() * 49),
-    color: GLOBE_COLORS[i % GLOBE_COLORS.length],
-    left: `${18 + Math.random() * 58}%`,
-    top: `${18 + Math.random() * 58}%`,
-    x1: randOffset(),
-    y1: randOffset(),
-    x2: randOffset(),
-    y2: randOffset(),
-    x3: randOffset(),
-    y3: randOffset(),
-    duration: `${4 + Math.random() * 4}s`,
-  }));
-}
 
 export const HomePage: React.FC = () => {
   const { i18n, t } = useTranslation();
@@ -80,42 +34,11 @@ export const HomePage: React.FC = () => {
     navigate,
   } = useAppState();
 
-  const [landingTheme, setLandingTheme] = useState<"dark" | "light">(() => {
-    try {
-      const saved = localStorage.getItem("koko-theme");
-      return saved === "light" ? "light" : "dark";
-    } catch {
-      return "dark";
-    }
-  });
+  const { theme: landingTheme } = useLandingTheme();
 
   const [scrollProg, setScrollProg] = useState(0);
   const glowRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
-
-  // Lucky number globe interactive state
-  const [globeBalls] = useState<GlobeBall[]>(() => createGlobeBalls());
-  const [slots, setSlots] = useState<Array<string | number>>(["?", "?", "?", "?", "?"]);
-  const [slotStates, setSlotStates] = useState<Array<"idle" | "rolling" | "done">>([
-    "idle",
-    "idle",
-    "idle",
-    "idle",
-    "idle",
-  ]);
-  const [spinning, setSpinning] = useState(false);
-
-  const toggleTheme = () => {
-    setLandingTheme((prev) => {
-      const next = prev === "dark" ? "light" : "dark";
-      try {
-        localStorage.setItem("koko-theme", next);
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  };
 
   useEffect(() => {
     const onScroll = () => {
@@ -159,46 +82,6 @@ export const HomePage: React.FC = () => {
     targets.forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, []);
-
-  const handleSpin = () => {
-    if (spinning) return;
-    setSpinning(true);
-    const pool = Array.from({ length: 49 }, (_, i) => i + 1)
-      .sort(() => Math.random() - 0.5)
-      .slice(0, 5)
-      .sort((a, b) => a - b);
-
-    setSlotStates(["rolling", "rolling", "rolling", "rolling", "rolling"]);
-    let settledCount = 0;
-
-    const iv = window.setInterval(() => {
-      setSlots((prev) =>
-        prev.map((val, idx) =>
-          idx < settledCount ? val : 1 + Math.floor(Math.random() * 49)
-        )
-      );
-    }, 60);
-
-    pool.forEach((num, idx) => {
-      window.setTimeout(() => {
-        settledCount = Math.max(settledCount, idx + 1);
-        setSlots((prev) => {
-          const next = [...prev];
-          next[idx] = num;
-          return next;
-        });
-        setSlotStates((prev) => {
-          const next = [...prev];
-          next[idx] = "done";
-          return next;
-        });
-        if (idx === 4) {
-          window.clearInterval(iv);
-          setSpinning(false);
-        }
-      }, 850 + idx * 380);
-    });
-  };
 
   const publicCampaigns = useMemo(() => {
     return campaigns.filter((c) => {
@@ -266,132 +149,57 @@ export const HomePage: React.FC = () => {
       </div>
 
       {/* Hero Section */}
-      <section className="container-marketplace pt-10 pb-14 lg:pt-16 lg:pb-16">
-        <div className="flex justify-end mb-4">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={landingTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--k-line)] bg-[var(--k-panel)] text-[var(--k-text)] transition-transform duration-200 hover:bg-[var(--k-panel2)] hover:rotate-12 cursor-pointer"
-          >
-            {landingTheme === "dark" ? (
-              <Moon className="h-4 w-4 text-[var(--k-amber)]" aria-hidden="true" />
-            ) : (
-              <Sun className="h-4 w-4 text-[var(--k-amber)]" aria-hidden="true" />
-            )}
-          </button>
-        </div>
+      <section className="container-marketplace pt-14 pb-16 lg:pt-24 lg:pb-20">
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="k-rv text-xs font-extrabold uppercase tracking-[0.18em] text-[var(--k-amber)] sm:text-sm">
+            {t("brand.tagline")}
+          </p>
 
-        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
-          {/* Left: Brand headline, subtitle, CTAs, trust badges */}
-          <div>
-            <span className="k-rv inline-flex items-center gap-2.5 rounded-full border border-[var(--k-line)] bg-[var(--k-panel)] px-4 py-2 text-xs font-bold text-[var(--k-text)]">
-              <span className="k-pulse-dot" aria-hidden="true" />
-              <span>{t("brand.tagline")}</span>
-            </span>
+          <h1 className="k-rv mt-4 text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-6xl lg:text-7xl">
+            <span className="k-grad">{t("hero.title")}</span>
+          </h1>
 
-            <h1 className="k-rv mt-6 text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
-              <span className="k-grad">{t("hero.title")}</span>
-            </h1>
+          <p className="k-rv mx-auto mt-5 max-w-2xl text-base leading-relaxed text-[var(--k-muted)] sm:text-lg">
+            {t("marketplace.sectionSubtitle")}
+          </p>
 
-            <p className="k-rv mt-5 max-w-xl text-base leading-relaxed text-[var(--k-muted)] sm:text-lg">
-              {t("marketplace.sectionSubtitle")}
-            </p>
+          <div className="k-rv mt-8 flex flex-wrap items-center justify-center gap-3.5">
+            <button
+              type="button"
+              onClick={scrollToCatalogue}
+              className="k-btn-brand inline-flex min-h-[48px] items-center gap-2 rounded-full px-8 py-3 text-sm font-bold cursor-pointer"
+            >
+              <span>{t("hero.primaryCta")}</span>
+              <span aria-hidden="true">→</span>
+            </button>
 
-            <div className="k-rv mt-8 flex flex-wrap items-center gap-3.5">
+            {organizersFeatureEnabled ? (
               <button
                 type="button"
-                onClick={scrollToCatalogue}
-                className="k-btn-brand inline-flex min-h-[48px] items-center gap-2 rounded-full px-7 py-3 text-sm font-bold cursor-pointer"
+                onClick={() => navigate({ name: "become-organizer" })}
+                className="k-btn-ghost inline-flex min-h-[48px] items-center gap-2 rounded-full px-8 py-3 text-sm font-bold cursor-pointer"
               >
-                <span>{t("hero.primaryCta")}</span>
-                <span aria-hidden="true">→</span>
+                {t("hero.secondaryCta")}
               </button>
-
-              {organizersFeatureEnabled ? (
-                <button
-                  type="button"
-                  onClick={() => navigate({ name: "become-organizer" })}
-                  className="k-btn-ghost inline-flex min-h-[48px] items-center gap-2 rounded-full px-7 py-3 text-sm font-bold cursor-pointer"
-                >
-                  {t("hero.secondaryCta")}
-                </button>
-              ) : null}
-            </div>
-
-            <div className="k-rv mt-7 flex flex-wrap gap-2.5">
-              {[
-                t("status.licenseVerified"),
-                t("trust.pillar2Title"),
-                `${t("language.en")} & ${t("language.am")}`,
-              ].map((badge) => (
-                <span
-                  key={badge}
-                  className="inline-flex items-center gap-2 rounded-full border border-[var(--k-line)] bg-[var(--k-panel)] px-3.5 py-2 text-xs font-semibold text-[var(--k-muted)]"
-                >
-                  <span className="font-bold text-[var(--k-ok)]" aria-hidden="true">
-                    ✓
-                  </span>
-                  <span>{badge}</span>
-                </span>
-              ))}
-            </div>
+            ) : null}
           </div>
 
-          {/* Right: Interactive Lucky Number Globe & Tray */}
-          <div className="k-rv relative grid place-items-center">
-            <div className={cn("k-globe", spinning && "spin")} aria-hidden="true">
-              {globeBalls.map((ball) => (
-                <div
-                  key={ball.id}
-                  className="k-ball"
-                  style={
-                    {
-                      "--c": ball.color,
-                      "--x1": ball.x1,
-                      "--y1": ball.y1,
-                      "--x2": ball.x2,
-                      "--y2": ball.y2,
-                      "--x3": ball.x3,
-                      "--y3": ball.y3,
-                      "--d": ball.duration,
-                      left: ball.left,
-                      top: ball.top,
-                    } as React.CSSProperties
-                  }
-                >
-                  {ball.num}
-                </div>
-              ))}
-            </div>
-
-            <div className="relative z-10 -mt-7 w-[min(430px,96%)] rounded-[26px] border border-[var(--k-line)] bg-[var(--k-panel2)] p-5 shadow-[var(--k-shadow)] backdrop-blur-xl">
-              <div className="mb-4 flex justify-center gap-2.5">
-                {slots.map((val, idx) => (
-                  <div
-                    key={idx}
-                    className={cn(
-                      "k-slot",
-                      slotStates[idx] === "rolling" && "rolling",
-                      slotStates[idx] === "done" && "done"
-                    )}
-                  >
-                    {val}
-                  </div>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={handleSpin}
-                disabled={spinning}
-                className="k-btn-brand flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-bold cursor-pointer disabled:opacity-80"
+          <div className="k-rv mt-8 flex flex-wrap justify-center gap-2.5">
+            {[
+              t("status.licenseVerified"),
+              t("trust.pillar2Title"),
+              `${t("language.en")} & ${t("language.am")}`,
+            ].map((badge) => (
+              <span
+                key={badge}
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--k-line)] bg-[var(--k-panel)] px-3.5 py-2 text-xs font-semibold text-[var(--k-muted)]"
               >
-                <Dices className="h-4 w-4" aria-hidden="true" />
-                <span>
-                  {lang === "am" ? "ዕድለኛ ቁጥሮቼን አሽከርክር" : "Spin lucky numbers"}
+                <span className="font-bold text-[var(--k-ok)]" aria-hidden="true">
+                  ✓
                 </span>
-              </button>
-            </div>
+                <span>{badge}</span>
+              </span>
+            ))}
           </div>
         </div>
       </section>

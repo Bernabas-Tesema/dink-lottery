@@ -1,20 +1,27 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useAppState } from "../context/AppStateContext";
+import { useLandingTheme } from "../lib/useLandingTheme";
+import { cn } from "../lib/utils";
 import { BrandLogo } from "./BrandLogo";
 
 export const Footer: React.FC = () => {
   const { t } = useTranslation();
   const { navigate, organizersFeatureEnabled, route } = useAppState();
-  const isLanding = route.name === "home";
+  const { theme } = useLandingTheme();
+  const isLanding = route.name === "home" || route.name === "auth";
+  const isBright = isLanding && theme === "light";
 
   return (
     <footer
-      className={
+      className={cn(
+        "transition-colors duration-300",
         isLanding
-          ? "border-t border-white/10 bg-[#090614] text-white"
+          ? isBright
+            ? "border-t border-[#1b1235]/10 bg-[#faf7ff] text-[#1b1235]"
+            : "border-t border-white/10 bg-[#090614] text-white"
           : "border-t border-white/15 bg-[var(--navy-900)] text-white"
-      }
+      )}
     >
       <div className="container-marketplace py-8 space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -32,14 +39,22 @@ export const Footer: React.FC = () => {
               )}
               <span className="text-sm font-bold">{t("brand.name")}</span>
             </div>
-            <p className="text-xs text-white/75 leading-relaxed">
+            <p
+              className={cn(
+                "text-xs leading-relaxed",
+                isBright ? "text-[#1b1235]/75" : "text-white/75"
+              )}
+            >
               {t("footer.about")}
             </p>
           </div>
 
           <nav
             aria-label={t("footer.colPlatform")}
-            className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/80 shrink-0"
+            className={cn(
+              "flex flex-wrap items-center gap-x-4 gap-y-1 text-xs shrink-0",
+              isBright ? "text-[#1b1235]/75" : "text-white/80"
+            )}
           >
             <button
               type="button"
@@ -70,7 +85,14 @@ export const Footer: React.FC = () => {
           </nav>
         </div>
 
-        <div className="flex flex-col gap-1 border-t border-white/15 pt-2 text-[11px] text-white/75 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className={cn(
+            "flex flex-col gap-1 border-t pt-2 text-[11px] sm:flex-row sm:items-center sm:justify-between",
+            isBright
+              ? "border-[#1b1235]/10 text-[#1b1235]/70"
+              : "border-white/15 text-white/75"
+          )}
+        >
           <span>{t("footer.copyright")}</span>
           <span>{t("footer.contact")}</span>
         </div>

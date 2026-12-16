@@ -11,6 +11,7 @@ interface PhoneInputProps {
   error?: string;
   disabled?: boolean;
   required?: boolean;
+  variant?: "default" | "landing";
 }
 
 export const PhoneInput: React.FC<PhoneInputProps> = ({
@@ -22,19 +23,30 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
   error,
   disabled = false,
   required = true,
+  variant = "default",
 }) => {
   const errorId = `${id}-error`;
   const helperId = `${id}-helper`;
+  const isLanding = variant === "landing";
 
   return (
     <div className="space-y-1.5">
       <label
         htmlFor={id}
-        className="block text-sm font-medium text-[var(--navy-900)]"
+        className={cn(
+          "block text-sm font-medium",
+          isLanding ? "text-[var(--k-text)]" : "text-[var(--navy-900)]"
+        )}
       >
         {label}
         {required ? (
-          <span className="ml-1 text-[var(--danger-600)]" aria-hidden="true">
+          <span
+            className={cn(
+              "ml-1",
+              isLanding ? "text-[var(--k-pink)]" : "text-[var(--danger-600)]"
+            )}
+            aria-hidden="true"
+          >
             *
           </span>
         ) : null}
@@ -42,15 +54,33 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
 
       <div
         className={cn(
-          "flex min-h-[44px] w-full overflow-hidden rounded-[8px] border bg-white transition-colors duration-150 focus-within:ring-2 focus-within:ring-[var(--gold-500)] focus-within:ring-offset-1",
-          error ? "border-[var(--danger-600)]" : "border-[var(--border)]"
+          "flex min-h-[44px] w-full overflow-hidden border transition-colors duration-150 focus-within:ring-2",
+          isLanding
+            ? cn(
+                "rounded-[12px] bg-[var(--k-bg2)] focus-within:ring-[var(--k-pink)]",
+                error ? "border-[var(--danger-600)]" : "border-[var(--k-line)]"
+              )
+            : cn(
+                "rounded-[8px] bg-white focus-within:ring-[var(--gold-500)] focus-within:ring-offset-1",
+                error ? "border-[var(--danger-600)]" : "border-[var(--border)]"
+              )
         )}
       >
         <span
-          className="inline-flex shrink-0 items-center gap-1.5 border-r border-[var(--border)] bg-[var(--bg-subtle)] px-3 text-sm font-semibold text-[var(--navy-900)] tabular-nums"
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1.5 border-r px-3 text-sm font-semibold tabular-nums",
+            isLanding
+              ? "border-[var(--k-line)] bg-[var(--k-panel)] text-[var(--k-text)]"
+              : "border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--navy-900)]"
+          )}
           aria-hidden="true"
         >
-          <Phone className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+          <Phone
+            className={cn(
+              "h-3.5 w-3.5",
+              isLanding ? "text-[var(--k-muted)]" : "text-[var(--text-muted)]"
+            )}
+          />
           <span>+251</span>
         </span>
         <input
@@ -64,7 +94,12 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : helperText ? helperId : undefined}
           placeholder="911 234 567"
-          className="w-full min-w-0 bg-transparent px-3 py-2 text-base text-[var(--text)] placeholder:text-[var(--text-muted)]/70 tabular-nums focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          className={cn(
+            "w-full min-w-0 bg-transparent px-3 py-2 text-base tabular-nums focus:outline-none disabled:cursor-not-allowed disabled:opacity-60",
+            isLanding
+              ? "text-[var(--k-text)] placeholder:text-[var(--k-muted)]/70"
+              : "text-[var(--text)] placeholder:text-[var(--text-muted)]/70"
+          )}
         />
       </div>
 
@@ -78,7 +113,13 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
           <span>{error}</span>
         </p>
       ) : helperText ? (
-        <p id={helperId} className="text-sm text-[var(--text-muted)]">
+        <p
+          id={helperId}
+          className={cn(
+            "text-sm",
+            isLanding ? "text-[var(--k-muted)]" : "text-[var(--text-muted)]"
+          )}
+        >
           {helperText}
         </p>
       ) : null}

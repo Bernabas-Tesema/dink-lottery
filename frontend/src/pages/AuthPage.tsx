@@ -19,6 +19,7 @@ import { PhoneInput } from "../components/PhoneInput";
 import { Button } from "../components/ui/Button";
 import { useAppState } from "../context/AppStateContext";
 import { api, saveAuth } from "../lib/api";
+import { useLandingTheme } from "../lib/useLandingTheme";
 import {
   cn,
   formatPhoneDisplay,
@@ -38,6 +39,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 }) => {
   const { t } = useTranslation();
   const { navigate, loginAsRole, pendingCheckout, setPendingCheckout } = useAppState();
+  const { theme: landingTheme } = useLandingTheme();
 
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [step, setStep] = useState<"credentials" | "otp">("credentials");
@@ -171,31 +173,38 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const displayPhone = formatPhoneDisplay(formatPhoneE164(phoneLocal || "911234567"));
 
   return (
-    <div className="flex min-h-[calc(100vh-64px)] items-center justify-center bg-[#f3f5f8] px-4 py-5 sm:px-6 sm:py-8">
-      <div className="mx-auto w-full max-w-lg">
+    <div
+      data-landing-theme={landingTheme}
+      className="koko-landing flex min-h-[calc(100vh-70px)] items-center justify-center px-4 py-8 sm:px-6 sm:py-12"
+    >
+      <div className="k-bg" aria-hidden="true">
+        <div className="k-grid-bg" />
+      </div>
+
+      <div className="relative z-10 mx-auto w-full max-w-lg">
         <button
           type="button"
           onClick={() => navigate({ name: "home" })}
-          className="mb-4 inline-flex min-h-[44px] items-center gap-2 self-start text-sm font-medium text-[var(--navy-900)] transition-colors hover:text-[var(--gold-700)] cursor-pointer"
+          className="mb-4 inline-flex min-h-[44px] items-center gap-2 self-start text-sm font-semibold text-[var(--k-muted)] transition-colors hover:text-[var(--k-text)] cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>{t("campaignDetail.backToMarketplace")}</span>
         </button>
 
-        <div className="overflow-hidden rounded-[20px] border border-[var(--border)] bg-white shadow-[0_12px_36px_-24px_rgba(7,20,38,0.35)]">
-          <div className="h-1 w-full bg-gradient-to-r from-[var(--navy-900)] via-[var(--gold-500)] to-[var(--navy-900)]" aria-hidden="true" />
+        <div className="overflow-hidden rounded-[28px] border border-[var(--k-line)] bg-[var(--k-panel2)] shadow-[var(--k-shadow)] backdrop-blur-xl">
+          <div className="h-1.5 w-full bg-gradient-to-r from-[#ff4d9d] via-[#ffb627] to-[#8b5cf6]" aria-hidden="true" />
 
-          <div className="space-y-6 p-5 sm:p-8">
+          <div className="space-y-6 p-6 sm:p-8">
             {pendingCheckout || returnTo ? (
-              <div className="flex items-start gap-2 rounded-[8px] bg-[var(--info-100)] p-3 text-xs font-medium text-[var(--info-700)]">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="flex items-start gap-2 rounded-[12px] border border-[var(--k-line)] bg-[var(--k-panel)] p-3 text-xs font-medium text-[var(--k-text)]">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--k-cyan)]" aria-hidden="true" />
                 <span>{t("auth.returnNotice")}</span>
               </div>
             ) : null}
 
             {/* Elevated Top Login / Sign Up Switcher Buttons */}
             {step === "credentials" ? (
-              <div className="grid grid-cols-2 gap-2 rounded-[12px] border border-[var(--border)] bg-[var(--bg-subtle)] p-1.5">
+              <div className="grid grid-cols-2 gap-2 rounded-full border border-[var(--k-line)] bg-[var(--k-panel)] p-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -204,10 +213,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   }}
                   aria-pressed={mode === "login"}
                   className={cn(
-                    "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[8px] px-3 text-sm font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)]",
+                    "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-3 text-sm font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--k-pink)]",
                     mode === "login"
-                      ? "bg-[var(--navy-900)] text-white shadow-sm"
-                      : "text-[var(--text-muted)] hover:bg-white/70 hover:text-[var(--navy-900)]"
+                      ? "k-btn-brand text-white shadow-sm"
+                      : "text-[var(--k-muted)] hover:bg-[var(--k-panel2)] hover:text-[var(--k-text)]"
                   )}
                 >
                   <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -221,10 +230,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   }}
                   aria-pressed={mode === "signup"}
                   className={cn(
-                    "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[8px] px-3 text-sm font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)]",
+                    "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-3 text-sm font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--k-pink)]",
                     mode === "signup"
-                      ? "bg-[var(--navy-900)] text-white shadow-sm"
-                      : "text-[var(--text-muted)] hover:bg-white/70 hover:text-[var(--navy-900)]"
+                      ? "k-btn-brand text-white shadow-sm"
+                      : "text-[var(--k-muted)] hover:bg-[var(--k-panel2)] hover:text-[var(--k-text)]"
                   )}
                 >
                   <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -233,15 +242,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </div>
             ) : null}
 
-            <div className="space-y-1">
-              <h1 className="text-2xl font-bold text-[var(--navy-900)]">
-                {step === "otp"
-                  ? t("auth.otpTitle")
-                  : mode === "login"
-                    ? t("auth.loginTitle")
-                    : t("auth.signupTitle")}
+            <div className="space-y-1.5">
+              <h1 className="text-2xl font-extrabold tracking-tight text-[var(--k-text)] sm:text-3xl">
+                <span className="k-grad">
+                  {step === "otp"
+                    ? t("auth.otpTitle")
+                    : mode === "login"
+                      ? t("auth.loginTitle")
+                      : t("auth.signupTitle")}
+                </span>
               </h1>
-              <p className="text-sm text-[var(--text-muted)]">
+              <p className="text-sm text-[var(--k-muted)]">
                 {step === "otp"
                   ? t("auth.otpPrompt", { phone: displayPhone })
                   : t("auth.subtitle")}
@@ -254,13 +265,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <div className="space-y-1.5">
                     <label
                       htmlFor="auth-fullname"
-                      className="block text-sm font-medium text-[var(--navy-900)]"
+                      className="block text-sm font-medium text-[var(--k-text)]"
                     >
                       {t("auth.fullNameLabel")}
                     </label>
                     <div className="relative">
                       <User
-                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--k-muted)]"
                         aria-hidden="true"
                       />
                       <input
@@ -269,7 +280,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder={t("auth.fullNamePlaceholder")}
-                        className="min-h-[44px] w-full rounded-[8px] border border-[var(--border)] bg-white pl-10 pr-3 text-base text-[var(--text)] placeholder:text-[var(--text-muted)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+                        className="min-h-[44px] w-full rounded-[12px] border border-[var(--k-line)] bg-[var(--k-bg2)] pl-10 pr-3 text-base text-[var(--k-text)] placeholder:text-[var(--k-muted)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--k-pink)]"
                       />
                     </div>
                   </div>
@@ -281,18 +292,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   value={phoneLocal}
                   onChange={setPhoneLocal}
                   error={errors.phone}
+                  variant="landing"
                 />
 
                 <div className="space-y-1.5">
                   <label
                     htmlFor="auth-password"
-                    className="block text-sm font-medium text-[var(--navy-900)]"
+                    className="block text-sm font-medium text-[var(--k-text)]"
                   >
                     {t("auth.passwordLabel")}
                   </label>
                   <div className="relative">
                     <Lock
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--k-muted)]"
                       aria-hidden="true"
                     />
                     <input
@@ -303,10 +315,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       placeholder={t("auth.passwordPlaceholder")}
                       aria-invalid={Boolean(errors.password)}
                       className={cn(
-                        "min-h-[44px] w-full rounded-[8px] border bg-white pl-10 pr-11 text-base text-[var(--text)] placeholder:text-[var(--text-muted)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]",
+                        "min-h-[44px] w-full rounded-[12px] border bg-[var(--k-bg2)] pl-10 pr-11 text-base text-[var(--k-text)] placeholder:text-[var(--k-muted)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--k-pink)]",
                         errors.password
                           ? "border-[var(--danger-600)]"
-                          : "border-[var(--border)]"
+                          : "border-[var(--k-line)]"
                       )}
                     />
                     <button
@@ -317,7 +329,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           ? t("auth.hidePassword")
                           : t("auth.showPassword")
                       }
-                      className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--navy-900)] cursor-pointer"
+                      className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--k-muted)] hover:bg-[var(--k-panel)] hover:text-[var(--k-text)] cursor-pointer"
                     >
                       {showPassword ? (
                         <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -335,7 +347,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       <span>{errors.password}</span>
                     </p>
                   ) : (
-                    <p className="text-sm text-[var(--text-muted)]">
+                    <p className="text-sm text-[var(--k-muted)]">
                       {t("auth.passwordHelper")}
                     </p>
                   )}
@@ -346,13 +358,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <div className="space-y-1.5">
                       <label
                         htmlFor="auth-confirm-password"
-                        className="block text-sm font-medium text-[var(--navy-900)]"
+                        className="block text-sm font-medium text-[var(--k-text)]"
                       >
                         {t("auth.confirmPasswordLabel")}
                       </label>
                       <div className="relative">
                         <ShieldCheck
-                          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--k-muted)]"
                           aria-hidden="true"
                         />
                         <input
@@ -363,10 +375,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           placeholder={t("auth.confirmPasswordPlaceholder")}
                           aria-invalid={Boolean(errors.confirmPassword)}
                           className={cn(
-                            "min-h-[44px] w-full rounded-[8px] border bg-white pl-10 pr-11 text-base text-[var(--text)] placeholder:text-[var(--text-muted)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]",
+                            "min-h-[44px] w-full rounded-[12px] border bg-[var(--k-bg2)] pl-10 pr-11 text-base text-[var(--k-text)] placeholder:text-[var(--k-muted)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--k-pink)]",
                             errors.confirmPassword
                               ? "border-[var(--danger-600)]"
-                              : "border-[var(--border)]"
+                              : "border-[var(--k-line)]"
                           )}
                         />
                         <button
@@ -377,7 +389,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                               ? t("auth.hidePassword")
                               : t("auth.showPassword")
                           }
-                          className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--navy-900)] cursor-pointer"
+                          className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--k-muted)] hover:bg-[var(--k-panel)] hover:text-[var(--k-text)] cursor-pointer"
                         >
                           {showConfirmPassword ? (
                             <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -403,9 +415,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           type="checkbox"
                           checked={termsAccepted}
                           onChange={(e) => setTermsAccepted(e.target.checked)}
-                          className="mt-1 h-5 w-5 shrink-0 rounded border-[var(--border)] accent-[var(--navy-900)]"
+                          className="mt-1 h-5 w-5 shrink-0 rounded border-[var(--k-line)] accent-[var(--k-pink)]"
                         />
-                        <span className="text-sm text-[var(--text)] leading-snug">
+                        <span className="text-sm text-[var(--k-text)] leading-snug">
                           {t("auth.acceptTerms")}
                         </span>
                       </label>
@@ -425,20 +437,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 {errors.general ? (
                   <p
                     role="alert"
-                    className="flex items-start gap-1.5 rounded-[8px] bg-[var(--danger-100)] px-3 py-2 text-sm font-medium text-[var(--danger-600)]"
+                    className="flex items-start gap-1.5 rounded-[12px] bg-[var(--danger-100)] px-3 py-2 text-sm font-medium text-[var(--danger-600)]"
                   >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{errors.general}</span>
                   </p>
                 ) : null}
 
-                <Button
+                <button
                   type="submit"
-                  variant={mode === "signup" ? "accent" : "primary"}
-                  size="lg"
                   disabled={submitting}
                   aria-busy={submitting}
-                  className="w-full rounded-[10px] shadow-sm"
+                  className="k-btn-brand flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-white cursor-pointer disabled:opacity-70"
                 >
                   {submitting ? (
                     <>
@@ -458,21 +468,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       <span>{t("auth.loginButton")}</span>
                     </>
                   )}
-                </Button>
-
+                </button>
               </form>
             ) : (
               <form onSubmit={handleOtpSubmit} noValidate className="space-y-4">
                 <div className="space-y-1.5">
                   <label
                     htmlFor="auth-otp"
-                    className="block text-sm font-medium text-[var(--navy-900)]"
+                    className="block text-sm font-medium text-[var(--k-text)]"
                   >
                     {t("auth.otpLabel")}
                   </label>
                   <div className="relative">
                     <KeyRound
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--k-muted)]"
                       aria-hidden="true"
                     />
                     <input
@@ -483,7 +492,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       value={otpCode}
                       onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
                       placeholder="123456"
-                      className="min-h-[44px] w-full rounded-[8px] border border-[var(--border)] bg-white pl-10 pr-3 text-center text-lg font-bold tracking-widest text-[var(--navy-900)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+                      className="min-h-[44px] w-full rounded-[12px] border border-[var(--k-line)] bg-[var(--k-bg2)] pl-10 pr-3 text-center text-lg font-bold tracking-widest text-[var(--k-text)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--k-pink)]"
                     />
                   </div>
                   {errors.otp ? (
@@ -495,19 +504,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       <span>{errors.otp}</span>
                     </p>
                   ) : (
-                    <p className="text-sm text-[var(--text-muted)]">
+                    <p className="text-sm text-[var(--k-muted)]">
                       {t("auth.otpHelper")}
                     </p>
                   )}
                 </div>
 
-                <Button
+                <button
                   type="submit"
-                  variant="primary"
-                  size="lg"
                   disabled={submitting}
                   aria-busy={submitting}
-                  className="w-full rounded-[10px]"
+                  className="k-btn-brand flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-white cursor-pointer disabled:opacity-70"
                 >
                   {submitting ? (
                     <>
@@ -517,7 +524,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   ) : (
                     t("auth.verifyOtpButton")
                   )}
-                </Button>
+                </button>
 
                 <div className="text-center">
                   <Button
@@ -525,7 +532,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     variant="ghost"
                     disabled={resendSeconds > 0}
                     onClick={() => setResendSeconds(60)}
-                    className="text-xs"
+                    className="text-xs text-[var(--k-muted)] hover:text-[var(--k-text)]"
                   >
                     {resendSeconds > 0
                       ? t("auth.resendIn", { seconds: resendSeconds })

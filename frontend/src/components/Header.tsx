@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { Menu, User, X } from "lucide-react";
+import { Menu, Moon, Sun, User, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAppState } from "../context/AppStateContext";
+import { useLandingTheme } from "../lib/useLandingTheme";
 import { cn, formatPhoneDisplay } from "../lib/utils";
 import { BrandLogo } from "./BrandLogo";
 import { LanguageSelector } from "./LanguageSelector";
@@ -10,6 +11,7 @@ import { Button } from "./ui/Button";
 export const Header: React.FC = () => {
   const { t } = useTranslation();
   const { route, navigate, session, logout, organizersFeatureEnabled } = useAppState();
+  const { theme, toggleTheme } = useLandingTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
@@ -73,15 +75,18 @@ export const Header: React.FC = () => {
         ? t("nav.storeDashboard")
         : t("nav.customerDashboard");
 
-  const isLanding = route.name === "home";
+  const isLanding = route.name === "home" || route.name === "auth";
+  const isBright = isLanding && theme === "light";
 
   return (
     <header
       className={cn(
-        "sticky top-0 z-40 text-white transition-colors duration-300",
+        "sticky top-0 z-40 transition-colors duration-300",
         isLanding
-          ? "border-b border-white/10 bg-[#090614]/75 backdrop-blur-xl supports-[backdrop-filter]:bg-[#090614]/65"
-          : "border-b border-white/10 bg-[var(--navy-900)]"
+          ? isBright
+            ? "border-b border-[#1b1235]/10 bg-[#faf7ff]/80 text-[#1b1235] backdrop-blur-xl supports-[backdrop-filter]:bg-[#faf7ff]/70"
+            : "border-b border-white/10 bg-[#090614]/75 text-white backdrop-blur-xl supports-[backdrop-filter]:bg-[#090614]/65"
+          : "border-b border-white/10 bg-[var(--navy-900)] text-white"
       )}
     >
       <div className="container-marketplace flex h-[70px] items-center justify-between gap-4">
@@ -105,7 +110,12 @@ export const Header: React.FC = () => {
             ) : (
               <BrandLogo size="md" tone="gold" />
             )}
-            <span className="text-lg font-extrabold tracking-tight text-white">
+            <span
+              className={cn(
+                "text-lg font-extrabold tracking-tight",
+                isBright ? "text-[#1b1235]" : "text-white"
+              )}
+            >
               {t("brand.name")}
             </span>
           </button>
@@ -122,8 +132,12 @@ export const Header: React.FC = () => {
                 className={cn(
                   "min-h-[44px] whitespace-nowrap shrink-0 text-sm font-medium transition-colors duration-150 border-b-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)]",
                   item.active
-                    ? "border-[var(--gold-500)] text-white"
-                    : "border-transparent text-white/80 hover:text-white"
+                    ? isBright
+                      ? "border-[#ff4d9d] text-[#1b1235]"
+                      : "border-[var(--gold-500)] text-white"
+                    : isBright
+                      ? "border-transparent text-[#1b1235]/75 hover:text-[#1b1235]"
+                      : "border-transparent text-white/80 hover:text-white"
                 )}
               >
                 {item.label}
@@ -136,8 +150,12 @@ export const Header: React.FC = () => {
                 className={cn(
                   "min-h-[44px] whitespace-nowrap shrink-0 text-sm font-medium transition-colors duration-150 border-b-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)]",
                   route.name.endsWith("dashboard")
-                    ? "border-[var(--gold-500)] text-white"
-                    : "border-transparent text-white/80 hover:text-white"
+                    ? isBright
+                      ? "border-[#ff4d9d] text-[#1b1235]"
+                      : "border-[var(--gold-500)] text-white"
+                    : isBright
+                      ? "border-transparent text-[#1b1235]/75 hover:text-[#1b1235]"
+                      : "border-transparent text-white/80 hover:text-white"
                 )}
               >
                 {dashboardLabel}
@@ -146,27 +164,60 @@ export const Header: React.FC = () => {
           </nav>
         </div>
 
-        {/* Right (Desktop): Language Selector + Login / Sign up */}
+        {/* Right (Desktop): Dim/Bright toggle + Language Selector + Login / Sign up */}
         <div className="hidden md:flex items-center gap-3 shrink-0">
-          <LanguageSelector tone="dark" />
+          {isLanding ? (
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to bright mode" : "Switch to dim mode"}
+              className={cn(
+                "inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer",
+                isBright
+                  ? "border-[#1b1235]/15 bg-[#1b1235]/5 text-[#1b1235] hover:bg-[#1b1235]/10"
+                  : "border-white/15 bg-white/5 text-white hover:bg-white/10"
+              )}
+            >
+              {theme === "dark" ? (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-[#ffb627]" aria-hidden="true" />
+                  <span>Dim</span>
+                </>
+              ) : (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-[#ff4d9d]" aria-hidden="true" />
+                  <span>Bright</span>
+                </>
+              )}
+            </button>
+          ) : null}
+          <LanguageSelector tone={isBright ? "light" : "dark"} />
           {session.isAuthenticated ? (
             <div className="flex items-center gap-2">
               <Button
-                variant="ghost-dark"
+                variant={isBright ? "secondary" : "ghost-dark"}
                 onClick={goToDashboard}
-                className="text-white"
+                className={isBright ? "" : "text-white"}
               >
                 <User className="h-4 w-4 text-[var(--gold-500)]" aria-hidden="true" />
                 <span className="max-w-[140px] truncate">{dashboardLabel}</span>
               </Button>
-              <Button variant="secondary" onClick={logout} className="border-white/25 bg-transparent text-white hover:bg-white/10">
+              <Button
+                variant="secondary"
+                onClick={logout}
+                className={
+                  isBright
+                    ? ""
+                    : "border-white/25 bg-transparent text-white hover:bg-white/10"
+                }
+              >
                 {t("nav.logout")}
               </Button>
             </div>
           ) : (
             <>
               <Button
-                variant="ghost-dark"
+                variant={isBright ? "secondary" : "ghost-dark"}
                 onClick={() => navigate({ name: "auth", initialMode: "login" })}
               >
                 {t("nav.login")}
@@ -174,6 +225,11 @@ export const Header: React.FC = () => {
               <Button
                 variant="accent"
                 onClick={() => navigate({ name: "auth", initialMode: "signup" })}
+                className={
+                  isLanding
+                    ? "rounded-full bg-gradient-to-r from-[#ff4d9d] to-[#ffb627] text-white border-0 shadow-[0_8px_24px_rgba(255,77,157,0.35)] hover:opacity-95"
+                    : ""
+                }
               >
                 {t("nav.signup")}
               </Button>
@@ -181,8 +237,27 @@ export const Header: React.FC = () => {
           )}
         </div>
 
-        {/* Right (Mobile): compact Login CTA + Hamburger */}
+        {/* Right (Mobile): Dim/Bright + compact Login CTA + Hamburger */}
         <div className="flex md:hidden items-center gap-2 shrink-0">
+          {isLanding ? (
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to bright mode" : "Switch to dim mode"}
+              className={cn(
+                "inline-flex min-h-[38px] items-center gap-1 rounded-full border px-2.5 text-xs font-bold cursor-pointer",
+                isBright
+                  ? "border-[#1b1235]/15 bg-[#1b1235]/5 text-[#1b1235]"
+                  : "border-white/15 bg-white/5 text-white"
+              )}
+            >
+              {theme === "dark" ? (
+                <Moon className="h-3.5 w-3.5 text-[#ffb627]" aria-hidden="true" />
+              ) : (
+                <Sun className="h-3.5 w-3.5 text-[#ff4d9d]" aria-hidden="true" />
+              )}
+            </button>
+          ) : null}
           {!session.isAuthenticated ? (
             <Button
               variant="accent"
@@ -210,7 +285,12 @@ export const Header: React.FC = () => {
             aria-expanded={mobileOpen}
             aria-label={mobileOpen ? t("nav.closeMenu") : t("nav.menu")}
             onClick={() => setMobileOpen((v) => !v)}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border border-white/20 text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)] cursor-pointer"
+            className={cn(
+              "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)] cursor-pointer",
+              isBright
+                ? "border-[#1b1235]/20 text-[#1b1235] hover:bg-[#1b1235]/10"
+                : "border-white/20 text-white hover:bg-white/10"
+            )}
           >
             {mobileOpen ? (
               <X className="h-5 w-5" aria-hidden="true" />
