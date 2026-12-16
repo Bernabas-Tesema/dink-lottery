@@ -5,18 +5,34 @@ import { BrandLogo } from "./BrandLogo";
 
 export const Footer: React.FC = () => {
   const { t } = useTranslation();
-  const { navigate, organizersFeatureEnabled } = useAppState();
+  const { navigate, organizersFeatureEnabled, route } = useAppState();
+  const isLanding = route.name === "home";
 
   return (
-    <footer className="border-t border-white/15 bg-[var(--navy-900)] text-white">
-      <div className="container-marketplace py-4 space-y-2.5">
+    <footer
+      className={
+        isLanding
+          ? "border-t border-white/10 bg-[#090614] text-white"
+          : "border-t border-white/15 bg-[var(--navy-900)] text-white"
+      }
+    >
+      <div className="container-marketplace py-8 space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <div className="flex items-center gap-2 shrink-0">
-              <BrandLogo size="sm" tone="gold" />
+            <div className="flex items-center gap-2.5 shrink-0">
+              {isLanding ? (
+                <span
+                  className="grid h-8 w-8 place-items-center rounded-[10px] bg-gradient-to-br from-[#ff4d9d] to-[#ffb627] text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(255,77,157,0.35)] -rotate-6"
+                  aria-hidden="true"
+                >
+                  K
+                </span>
+              ) : (
+                <BrandLogo size="sm" tone="gold" />
+              )}
               <span className="text-sm font-bold">{t("brand.name")}</span>
             </div>
-            <p className="text-xs text-white/80 leading-relaxed">
+            <p className="text-xs text-white/75 leading-relaxed">
               {t("footer.about")}
             </p>
           </div>

@@ -73,9 +73,18 @@ export const Header: React.FC = () => {
         ? t("nav.storeDashboard")
         : t("nav.customerDashboard");
 
+  const isLanding = route.name === "home";
+
   return (
-    <header className="sticky top-0 z-40 border-b border-white/10 bg-[var(--navy-900)] text-white">
-      <div className="container-marketplace flex h-16 items-center justify-between gap-4">
+    <header
+      className={cn(
+        "sticky top-0 z-40 text-white transition-colors duration-300",
+        isLanding
+          ? "border-b border-white/10 bg-[#090614]/75 backdrop-blur-xl supports-[backdrop-filter]:bg-[#090614]/65"
+          : "border-b border-white/10 bg-[var(--navy-900)]"
+      )}
+    >
+      <div className="container-marketplace flex h-[70px] items-center justify-between gap-4">
         {/* Left: Logo + Nav links */}
         <div className="flex items-center gap-8 min-w-0">
           <button
@@ -84,10 +93,19 @@ export const Header: React.FC = () => {
               navigate({ name: "home" });
               setMobileOpen(false);
             }}
-            className="inline-flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 rounded-[8px] py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)] cursor-pointer"
+            className="group inline-flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 rounded-[8px] py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-500)] cursor-pointer"
           >
-            <BrandLogo size="md" tone="gold" />
-            <span className="text-lg font-bold tracking-tight text-white">
+            {isLanding ? (
+              <span
+                className="grid h-10 w-10 place-items-center rounded-[13px] bg-gradient-to-br from-[#ff4d9d] to-[#ffb627] text-lg font-extrabold text-white shadow-[0_10px_28px_rgba(255,77,157,0.4)] -rotate-6 transition-transform duration-300 group-hover:rotate-6 group-hover:scale-105"
+                aria-hidden="true"
+              >
+                K
+              </span>
+            ) : (
+              <BrandLogo size="md" tone="gold" />
+            )}
+            <span className="text-lg font-extrabold tracking-tight text-white">
               {t("brand.name")}
             </span>
           </button>
