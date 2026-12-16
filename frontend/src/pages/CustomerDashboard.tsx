@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { QrCode, Ticket } from "lucide-react";
+import { Check, Copy, Link2, QrCode, Share2, Ticket } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { QRCodeSVG } from "qrcode.react";
+import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "../components/DataTable";
 import { StatusBadge } from "../components/StatusBadge";
 import { Button } from "../components/ui/Button";
@@ -14,6 +15,7 @@ import {
 } from "../components/ui/Dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/Tabs";
 import { useAppState } from "../context/AppStateContext";
+import { buildReferralUrl, getUserReferralCode } from "../lib/referral";
 import { formatDateTime, formatETB, formatPhoneDisplay, formatTicketNumber } from "../lib/utils";
 import type { CustomerOrder, CustomerTicket, LanguageCode } from "../types/lottery";
 
@@ -22,6 +24,40 @@ export const CustomerDashboard: React.FC = () => {
   const lang: LanguageCode = i18n.language === "am" ? "am" : "en";
   const { tickets, orders, notifications, session, navigate } = useAppState();
   const [selectedTicket, setSelectedTicket] = useState<CustomerTicket | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
+
+  const referralCode = useMemo(
+    () => getUserReferralCode(session.phoneE164, session.fullName),
+    [session.phoneE164, session.fullName]
+  );
+  const referralUrl = useMemo(() => buildReferralUrl(referralCode), [referralCode]);
+
+  const handleCopyReferral = async () => {
+    try {
+      await navigator.clipboard.writeText(referralUrl);
+      setCopiedRef(true);
+      toast.success(t("referral.copied"));
+      window.setTimeout(() => setCopiedRef(false), 2000);
+    } catch {
+      toast.error(referralUrl);
+    }
+  };
+
+  const handleShareReferral = async () => {
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: t("brand.name"),
+          text: t("referral.subtitle"),
+          url: referralUrl,
+        });
+        return;
+      } catch {
+        // user cancelled or share unavailable; fall back to copy
+      }
+    }
+    await handleCopyReferral();
+  };
 
   const groupedTickets = useMemo(() => {
     const map = new Map<
@@ -156,6 +192,59 @@ export const CustomerDashboard: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Personal Referral Link Card */}
+        <section
+          aria-labelledby="referral-heading"
+          className="rounded-[12px] border border-[var(--border)] bg-white p-5 shadow-sm"
+        >
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Link2 className="h-4 w-4 text-[var(--gold-600)]" aria-hidden="true" />
+                <h2 id="referral-heading" className="text-base font-bold text-[var(--navy-900)]">
+                  {t("referral.title")}
+                </h2>
+                <span className="inline-flex items-center rounded-full bg-[var(--gold-100)] px-2.5 py-0.5 text-xs font-bold text-[var(--gold-700)] tabular-nums">
+                  {t("referral.codeLabel")}: {referralCode}
+                </span>
+              </div>
+              <p className="text-xs text-[var(--text-muted)] sm:text-sm">
+                {t("referral.subtitle")}
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input
+                type="text"
+                readOnly
+                value={referralUrl}
+                aria-label={t("referral.linkLabel")}
+                onFocus={(e) => e.currentTarget.select()}
+                className="min-h-[42px] w-full sm:w-72 rounded-[8px] border border-[var(--border)] bg-[var(--bg-subtle)] px-3 text-xs font-medium text-[var(--navy-900)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
+              />
+              <div className="flex items-center gap-2 shrink-0">
+                <Button variant="primary" size="sm" onClick={handleCopyReferral}>
+                  {copiedRef ? (
+                    <>
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      <span>{t("referral.copied")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4" aria-hidden="true" />
+                      <span>{t("referral.copyLink")}</span>
+                    </>
+                  )}
+                </Button>
+                <Button variant="secondary" size="sm" onClick={handleShareReferral}>
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                  <span>{t("referral.shareLink")}</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+        </section>
 
         {/* Tabs: My tickets / Orders / Notifications */}
         <Tabs defaultValue="tickets">

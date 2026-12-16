@@ -580,6 +580,18 @@ export const en = {
     viewOrganizerProfile: "View organizer gallery",
     closePreview: "Close",
   },
+  referral: {
+    title: "Your referral link",
+    subtitle: "Share your personal link to invite friends to KOKO Lottery.",
+    codeLabel: "Referral code",
+    linkLabel: "Referral link",
+    copyLink: "Copy link",
+    copied: "Copied!",
+    shareLink: "Share",
+    signupFieldLabel: "Referral code (optional)",
+    signupFieldPlaceholder: "e.g. KOKO-1234ET",
+    signupApplied: "Referral code {{code}} applied from invite link.",
+  },
   footer: {
     about:
       "KOKO Lottery is Ethiopia's bilingual digital lottery marketplace connecting verified organizers and buyers with Chapa ETB payments.",

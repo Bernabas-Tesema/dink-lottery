@@ -19,6 +19,7 @@ import type {
   UserRole,
 } from "../types/lottery";
 import { api, mapCampaign, mapCategory, mapOrder, mapResult, mapTicket } from "../lib/api";
+import { captureReferralFromUrl } from "../lib/referral";
 
 const INITIAL_CATEGORIES: CategoryItem[] = [
   { id: "vehicles", label: { en: "Vehicles", am: "ተሽከርካሪዎች" } },
@@ -193,6 +194,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return Number.isNaN(anchorMs) ? 0 : anchorMs - Date.now();
   });
   const [serverNowMs, setServerNowMs] = useState<number>(() => Date.now() + serverAnchorOffsetMs);
+
+  useEffect(() => {
+    captureReferralFromUrl();
+  }, []);
 
   useEffect(() => {
     const id = window.setInterval(() => {

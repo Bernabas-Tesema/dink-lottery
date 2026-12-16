@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Link2,
   Loader2,
   Lock,
   LogIn,
@@ -19,6 +20,7 @@ import { PhoneInput } from "../components/PhoneInput";
 import { Button } from "../components/ui/Button";
 import { useAppState } from "../context/AppStateContext";
 import { api, saveAuth } from "../lib/api";
+import { getStoredReferredBy, setStoredReferredBy } from "../lib/referral";
 import { useLandingTheme } from "../lib/useLandingTheme";
 import {
   cn,
@@ -48,6 +50,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [phoneLocal, setPhoneLocal] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [referralCode, setReferralCode] = useState(() => getStoredReferredBy());
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -405,6 +408,38 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         >
                           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                           <span>{errors.confirmPassword}</span>
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="auth-referral"
+                        className="block text-sm font-medium text-[var(--k-text)]"
+                      >
+                        {t("referral.signupFieldLabel")}
+                      </label>
+                      <div className="relative">
+                        <Link2
+                          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--k-muted)]"
+                          aria-hidden="true"
+                        />
+                        <input
+                          id="auth-referral"
+                          type="text"
+                          value={referralCode}
+                          onChange={(e) => {
+                            const val = e.target.value.toUpperCase();
+                            setReferralCode(val);
+                            setStoredReferredBy(val);
+                          }}
+                          placeholder={t("referral.signupFieldPlaceholder")}
+                          className="min-h-[44px] w-full rounded-[12px] border border-[var(--k-line)] bg-[var(--k-bg2)] pl-10 pr-3 text-base text-[var(--k-text)] placeholder:text-[var(--k-muted)]/70 tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--k-pink)]"
+                        />
+                      </div>
+                      {referralCode.trim() ? (
+                        <p className="text-xs font-medium text-[var(--k-ok)]">
+                          {t("referral.signupApplied", { code: referralCode.trim() })}
                         </p>
                       ) : null}
                     </div>

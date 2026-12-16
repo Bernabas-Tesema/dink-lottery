@@ -575,6 +575,18 @@ export const am = {
     viewOrganizerProfile: "የአዘጋጁን ጋለሪ ይመልከቱ",
     closePreview: "ዝጋ",
   },
+  referral: {
+    title: "የእርስዎ የግብዣ አገናኝ (Referral Link)",
+    subtitle: "ጓደኞችዎን ወደ ኮኮ ሎተሪ ለመጋበዝ የግል አገናኝዎን ያጋሩ።",
+    codeLabel: "የግብዣ ኮድ",
+    linkLabel: "የግብዣ አገናኝ",
+    copyLink: "አገናኙን ቅዳ",
+    copied: "ተቀድቷል!",
+    shareLink: "አጋራ",
+    signupFieldLabel: "የግብዣ ኮድ (አማራጭ)",
+    signupFieldPlaceholder: "ለምሳሌ KOKO-1234ET",
+    signupApplied: "የግብዣ ኮድ {{code}} ከመጋበዣ አገናኝ ተሞልቷል።",
+  },
   footer: {
     about: "ድንቅ ሎተሪ በኢትዮጵያ ውስጥ ፈቃድ ያላቸውን አዘጋጆች እና ተሳታፊዎች ከቻፓ ክፍያ ጋር የሚያገናኝ የሁለት ቋንቋ ዲጂታል ሎተሪ ገበያ ነው።",
     colPlatform: "መድረክ",
