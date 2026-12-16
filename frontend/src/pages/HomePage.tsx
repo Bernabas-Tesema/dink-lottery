@@ -12,7 +12,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { CampaignCard } from "../components/CampaignCard";
 import { useAppState } from "../context/AppStateContext";
-import { cn, formatETB } from "../lib/utils";
+import { cn } from "../lib/utils";
 import type { CampaignCategory, LanguageCode } from "../types/lottery";
 
 export const HomePage: React.FC = () => {
@@ -193,27 +193,6 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
-
-      {/* Live Campaigns Ticker */}
-      {publicCampaigns.length > 0 ? (
-        <div className="k-ticker" aria-label={t("marketplace.sectionTitle")}>
-          <div className="k-track">
-            {[...publicCampaigns, ...publicCampaigns].map((c, idx) => (
-              <span
-                key={`${c.id}-${idx}`}
-                className="inline-flex items-center gap-2.5 text-sm font-semibold text-[var(--k-muted)]"
-              >
-                <Ticket className="h-4 w-4 text-[var(--k-pink)]" aria-hidden="true" />
-                <b className="text-[var(--k-text)]">{c.title[lang]}</b>
-                <em className="not-italic font-bold text-[var(--k-amber)]">
-                  {formatETB(c.ticketPriceEtb)}
-                </em>
-                <span className="opacity-70">· {c.organizerName[lang]}</span>
-              </span>
-            ))}
-          </div>
-        </div>
-      ) : null}
 
       {/* Active Prize Draws Section */}
       <section
