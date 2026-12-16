@@ -9,6 +9,7 @@ import "./i18n";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { AppStateProvider, useAppState } from "./context/AppStateContext";
+import { useLandingTheme } from "./lib/useLandingTheme";
 import { AdminDashboard } from "./pages/AdminDashboard";
 import { AuthPage } from "./pages/AuthPage";
 import { BecomeOrganizerPage } from "./pages/BecomeOrganizerPage";
@@ -23,6 +24,7 @@ import { StoreOwnerDashboard } from "./pages/StoreOwnerDashboard";
 
 const AppShell: React.FC = () => {
   const { route, organizersFeatureEnabled } = useAppState();
+  const { theme: landingTheme } = useLandingTheme();
 
   const renderPage = () => {
     switch (route.name) {
@@ -69,15 +71,21 @@ const AppShell: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[var(--text)]">
+    <div
+      data-landing-theme={landingTheme}
+      className="koko-landing flex min-h-screen flex-col"
+    >
+      <div className="k-bg" aria-hidden="true">
+        <div className="k-grid-bg" />
+      </div>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[8px] focus:bg-[var(--gold-500)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[var(--navy-900)]"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[8px] focus:bg-[var(--gold-500)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#1b1235]"
       >
         Skip to content
       </a>
       <Header />
-      <main id="main-content" className="flex-1">
+      <main id="main-content" className="relative z-10 flex-1">
         {renderPage()}
       </main>
       <Footer />

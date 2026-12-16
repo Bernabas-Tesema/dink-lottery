@@ -15,7 +15,7 @@ export const Countdown: React.FC<CountdownProps> = ({
   targetUtc,
   serverNowMs,
   compact = false,
-  variant = "default",
+  variant = "landing",
   className,
 }) => {
   const { t } = useTranslation();

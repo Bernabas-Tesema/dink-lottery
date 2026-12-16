@@ -21,7 +21,6 @@ import { Button } from "../components/ui/Button";
 import { useAppState } from "../context/AppStateContext";
 import { api, saveAuth } from "../lib/api";
 import { getStoredReferredBy, setStoredReferredBy } from "../lib/referral";
-import { useLandingTheme } from "../lib/useLandingTheme";
 import {
   cn,
   formatPhoneDisplay,
@@ -41,7 +40,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 }) => {
   const { t } = useTranslation();
   const { navigate, loginAsRole, pendingCheckout, setPendingCheckout } = useAppState();
-  const { theme: landingTheme } = useLandingTheme();
 
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [step, setStep] = useState<"credentials" | "otp">("credentials");
@@ -176,14 +174,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const displayPhone = formatPhoneDisplay(formatPhoneE164(phoneLocal || "911234567"));
 
   return (
-    <div
-      data-landing-theme={landingTheme}
-      className="koko-landing flex min-h-[calc(100vh-70px)] items-center justify-center px-4 py-8 sm:px-6 sm:py-12"
-    >
-      <div className="k-bg" aria-hidden="true">
-        <div className="k-grid-bg" />
-      </div>
-
+    <div className="flex min-h-[calc(100vh-70px)] items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
       <div className="relative z-10 mx-auto w-full max-w-lg">
         <button
           type="button"

@@ -9,8 +9,8 @@ export const Footer: React.FC = () => {
   const { t } = useTranslation();
   const { navigate, organizersFeatureEnabled, route } = useAppState();
   const { theme } = useLandingTheme();
-  const isLanding = route.name === "home" || route.name === "auth";
-  const isBright = isLanding && theme === "light";
+  const isLanding = true;
+  const isBright = theme === "light";
 
   return (
     <footer

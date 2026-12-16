@@ -12,7 +12,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { CampaignCard } from "../components/CampaignCard";
 import { useAppState } from "../context/AppStateContext";
-import { useLandingTheme } from "../lib/useLandingTheme";
 import { cn, formatETB } from "../lib/utils";
 import type { CampaignCategory, LanguageCode } from "../types/lottery";
 
@@ -33,8 +32,6 @@ export const HomePage: React.FC = () => {
     serverNowMs,
     navigate,
   } = useAppState();
-
-  const { theme: landingTheme } = useLandingTheme();
 
   const [scrollProg, setScrollProg] = useState(0);
   const glowRef = useRef<HTMLDivElement | null>(null);
@@ -136,17 +133,10 @@ export const HomePage: React.FC = () => {
   };
 
   return (
-    <div
-      ref={rootRef}
-      data-landing-theme={landingTheme}
-      className="koko-landing overflow-x-hidden"
-    >
-      {/* Scroll progress + cursor ambient glow + atmospheric background */}
+    <div ref={rootRef} className="overflow-x-hidden">
+      {/* Scroll progress + cursor ambient glow */}
       <div className="k-prog" style={{ width: `${scrollProg}%` }} aria-hidden="true" />
       <div ref={glowRef} className="k-glow" aria-hidden="true" />
-      <div className="k-bg" aria-hidden="true">
-        <div className="k-grid-bg" />
-      </div>
 
       {/* Hero Section */}
       <section className="container-marketplace pt-14 pb-16 lg:pt-24 lg:pb-20">

@@ -75,8 +75,8 @@ export const Header: React.FC = () => {
         ? t("nav.storeDashboard")
         : t("nav.customerDashboard");
 
-  const isLanding = route.name === "home" || route.name === "auth";
-  const isBright = isLanding && theme === "light";
+  const isLanding = true;
+  const isBright = theme === "light";
 
   return (
     <header

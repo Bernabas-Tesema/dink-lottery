@@ -138,6 +138,33 @@
   --k-shadow: 0 30px 70px rgba(0, 0, 0, 0.5);
   --k-radius: 24px;
 
+  /* Map shared app tokens to Dim (dark) theme for full-app continuity */
+  --bg: transparent;
+  --bg-subtle: rgba(255, 255, 255, 0.04);
+  --border: rgba(255, 255, 255, 0.12);
+  --text: #f4f0ff;
+  --text-muted: #a99fcb;
+  --navy-950: #090614;
+  --navy-900: #f4f0ff;
+  --navy-700: #d4cbf2;
+  --navy-500: #a99fcb;
+  --gold-500: #ffb627;
+  --gold-600: #ffb627;
+  --gold-700: #ffd166;
+  --gold-100: rgba(255, 182, 39, 0.16);
+  --emerald-600: #4ade80;
+  --emerald-700: #4ade80;
+  --emerald-100: rgba(74, 222, 128, 0.15);
+  --info-600: #27d9f0;
+  --info-700: #67e8f9;
+  --info-100: rgba(39, 217, 240, 0.14);
+  --warning-600: #ffb627;
+  --warning-700: #fcd34d;
+  --warning-100: rgba(255, 182, 39, 0.16);
+  --danger-600: #fb7185;
+  --danger-700: #fda4af;
+  --danger-100: rgba(244, 63, 94, 0.18);
+
   font-family: "Plus Jakarta Sans", "Noto Sans Ethiopic", "Inter", system-ui, sans-serif;
   background-color: var(--k-bg);
   color: var(--k-text);
@@ -152,9 +179,63 @@
   --k-text: #1b1235;
   --k-muted: #625a85;
   --k-panel: rgba(27, 18, 53, 0.045);
-  --k-panel2: rgba(27, 18, 53, 0.08);
+  --k-panel2: rgba(255, 255, 255, 0.85);
   --k-line: rgba(27, 18, 53, 0.12);
   --k-shadow: 0 30px 60px rgba(80, 50, 160, 0.15);
+
+  /* Map shared app tokens to Bright (light) theme */
+  --bg: transparent;
+  --bg-subtle: rgba(27, 18, 53, 0.045);
+  --border: rgba(27, 18, 53, 0.12);
+  --text: #1b1235;
+  --text-muted: #625a85;
+  --navy-950: #1b1235;
+  --navy-900: #1b1235;
+  --navy-700: #392c63;
+  --navy-500: #625a85;
+  --gold-500: #ff4d9d;
+  --gold-600: #d97706;
+  --gold-700: #92400e;
+  --gold-100: rgba(255, 182, 39, 0.18);
+  --emerald-600: #0f8a5f;
+  --emerald-700: #0a6847;
+  --emerald-100: #ddf3ea;
+  --info-600: #1d5fa8;
+  --info-700: #154a84;
+  --info-100: #e1eefa;
+  --warning-600: #b7791f;
+  --warning-700: #855410;
+  --warning-100: #fdf0d5;
+  --danger-600: #c0392b;
+  --danger-700: #992b20;
+  --danger-100: #fbe4e1;
+}
+
+/* Global glassmorphic continuity for inner pages */
+.koko-landing .bg-white {
+  background-color: var(--k-panel2) !important;
+  backdrop-filter: blur(12px);
+}
+
+.koko-landing input.bg-white,
+.koko-landing select.bg-white,
+.koko-landing textarea.bg-white {
+  background-color: var(--k-bg2) !important;
+  color: var(--k-text);
+}
+
+.koko-landing .bg-\[\#f3f5f8\],
+.koko-landing main > div.bg-\[var\(--bg-subtle\)\] {
+  background-color: transparent !important;
+}
+
+.koko-landing .bg-\[var\(--navy-900\)\] {
+  background: var(--k-brand) !important;
+  color: #ffffff !important;
+}
+
+.koko-landing [role="dialog"].bg-white {
+  background-color: var(--k-bg2) !important;
 }
 
 .koko-landing h1,

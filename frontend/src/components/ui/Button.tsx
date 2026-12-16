@@ -8,17 +8,17 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-[var(--navy-900)] text-white hover:bg-[var(--navy-700)] shadow-sm",
+          "k-btn-brand rounded-full text-white font-semibold shadow-[0_8px_22px_rgba(255,77,157,0.28)]",
         accent:
-          "bg-[var(--gold-500)] text-[var(--navy-900)] font-semibold hover:bg-[#d6b15e] shadow-sm",
+          "k-btn-brand rounded-full text-white font-semibold shadow-[0_8px_22px_rgba(255,77,157,0.32)]",
         secondary:
-          "bg-white text-[var(--navy-900)] border border-[var(--navy-900)] hover:bg-[var(--bg-subtle)]",
+          "bg-[var(--k-panel)] text-[var(--text)] border border-[var(--border)] hover:bg-[var(--k-panel2)]",
         ghost:
-          "bg-transparent text-[var(--navy-900)] hover:bg-[var(--bg-subtle)]",
+          "bg-transparent text-[var(--text)] hover:bg-[var(--k-panel)]",
         "ghost-dark":
           "bg-transparent text-white hover:bg-white/10",
         destructive:
-          "bg-[var(--danger-600)] text-white hover:bg-[#a93226] shadow-sm",
+          "bg-[var(--danger-600)] text-white hover:opacity-90 shadow-sm",
       },
       size: {
         default: "min-h-[44px] px-4 py-2 text-sm",

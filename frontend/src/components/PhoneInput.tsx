@@ -23,7 +23,7 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
   error,
   disabled = false,
   required = true,
-  variant = "default",
+  variant = "landing",
 }) => {
   const errorId = `${id}-error`;
   const helperId = `${id}-helper`;
