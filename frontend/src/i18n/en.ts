@@ -464,7 +464,7 @@ export const en = {
     closingTimeLabel: "Ticket sales closing date & time",
     maxTicketsLabel: "Max tickets to sell",
     tiktokLinkLabel: "TikTok announcement link",
-    tiktokLinkPlaceholder: "https://www.tiktok.com/@dinklottery/video/...",
+    tiktokLinkPlaceholder: "https://www.tiktok.com/@kokolottery/video/...",
     colClosesAt: "Ticket close time",
     editCampaignBtn: "Edit draw settings",
     editModalTitle: "Edit draw settings & TikTok link",
@@ -594,7 +594,7 @@ export const en = {
   },
   footer: {
     about:
-      "KOKO Lottery is Ethiopia's bilingual digital lottery marketplace connecting verified organizers and buyers with Chapa ETB payments.",
+      "KOKO Lottery is Ethiopia's bilingual digital lottery platform with Chapa ETB payments.",
     colPlatform: "Platform",
     colCompliance: "Compliance & Legal",
     colSupport: "Support",
@@ -602,7 +602,7 @@ export const en = {
     responsible: "Responsible Participation",
     terms: "Terms of Service",
     privacy: "Privacy Notice",
-    contact: "Ethiopian · support@dinklottery.et",
+    contact: "Ethiopia · support@kokolottery.et",
     copyright: "© 2026 KOKO Lottery. All rights reserved.",
   },
 };

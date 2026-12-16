@@ -82,11 +82,11 @@ export function formatTicketNumber(num: number): string {
 }
 
 /**
- * Format a ticket number for Dink Lottery confirmation SMS using the DL- prefix (e.g. DL-001, DL-042).
+ * Format a ticket number for KOKO Lottery confirmation SMS using the KL- prefix (e.g. KL-001, KL-042).
  */
 export function formatSmsTicketCode(num: number): string {
   const safeNum = Math.max(1, Math.floor(num));
-  return `DL-${String(safeNum).padStart(3, "0")}`;
+  return `KL-${String(safeNum).padStart(3, "0")}`;
 }
 
 /**
@@ -99,9 +99,9 @@ export function buildPaymentSmsConfirmation(ticketNumbers: number[]): {
 } {
   const codes = ticketNumbers.map((num) => formatSmsTicketCode(num));
   return {
-    sender: "Dink Lottery",
+    sender: "KOKO Lottery",
     codes,
-    message: `Dink Lottery ye eta kuter ${codes.join(", ")}`,
+    message: `KOKO Lottery ye eta kuter ${codes.join(", ")}`,
   };
 }
 

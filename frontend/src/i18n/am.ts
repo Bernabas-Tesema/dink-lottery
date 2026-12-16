@@ -1,6 +1,6 @@
 export const am = {
   brand: {
-    name: "ድንቅ ሎተሪ",
+    name: "ኮኮ ሎተሪ",
     tagline: "ፈቃድ ያለው የዲጂታል ሎተሪ ገበያ",
   },
   nav: {
@@ -51,20 +51,20 @@ export const am = {
     pending_approval: "ማጽደቂያ በመጠባበቅ ላይ",
   },
   hero: {
-    title: "ድንቅ ሎተሪ",
+    title: "ኮኮ ሎተሪ",
     primaryCta: "ንቁ ዕጣዎችን ይመልከቱ",
     secondaryCta: "ፈቃድ ያለው መደብር ይክፈቱ",
   },
   marketplace: {
     sectionTitle: "ንቁ የሽልማት ዕጣዎች",
     sectionSubtitle:
-      "በድንቅ ሎተሪ እና ፈቃድ ባላቸው የኢትዮጵያ አዘጋጅ መደብሮች የቀረቡ ዘመቻዎችን ይመልከቱ።",
+      "በኮኮ ሎተሪ እና ፈቃድ ባላቸው የኢትዮጵያ አዘጋጅ መደብሮች የቀረቡ ዘመቻዎችን ይመልከቱ።",
     searchLabel: "ዘመቻዎችን ፈልግ",
     searchPlaceholder: "በዕጣ ስም ወይም በአዘጋጅ ስም ይፈልጉ...",
     clearSearch: "ፍለጋውን አጽዳ",
     resultsCount: "{{count}} ተዛማጅ ዕጣ(ዎች)",
     ownershipAll: "ሁሉም ዕጣዎች",
-    ownershipPlatform: "ድንቅ ሎተሪ",
+    ownershipPlatform: "ኮኮ ሎተሪ",
     ownershipStore: "ፈቃድ ያላቸው መደብሮች",
     categoryLabel: "ምድብ",
     categoryAll: "ሁሉም ምድቦች",
@@ -80,7 +80,7 @@ export const am = {
     retry: "እንደገና ሞክር",
   },
   card: {
-    platformBadge: "ድንቅ ሎተሪ",
+    platformBadge: "ኮኮ ሎተሪ",
     storeBadge: "ፈቃድ ያለው መደብር",
     prizeValue: "የተገለጸ የሽልማት ዋጋ",
     perTicket: "በአንድ ቲኬት {{price}}",
@@ -400,7 +400,7 @@ export const am = {
     expirySectionTitle: "የፈቃድ ማብቂያ ቀን ሰንጠረዥ",
     auditSectionTitle: "የኦዲት መዝገብ",
     newPlatformCampaignBtn: "አዲስ የመድረክ ዕጣ",
-    newPlatformModalTitle: "የድንቅ ሎተሪ መድረክ ዕጣ ይክፈቱ",
+    newPlatformModalTitle: "የኮኮ ሎተሪ መድረክ ዕጣ ይክፈቱ",
     campaignCategoryLabel: "ምድብ",
     campaignImageLabel: "የሽልማት ፎቶ",
     publishPlatformBtn: "ዕጣውን አትም",
@@ -459,7 +459,7 @@ export const am = {
     closingTimeLabel: "የቲኬት ሽያጭ የሚዘጋበት ቀን እና ሰዓት",
     maxTicketsLabel: "ሊሸጥ የሚችለው ከፍተኛ የቲኬት ብዛት",
     tiktokLinkLabel: "ዕጣው የታወጀበት የቲክቶክ ሊንክ",
-    tiktokLinkPlaceholder: "https://www.tiktok.com/@dinklottery/video/...",
+    tiktokLinkPlaceholder: "https://www.tiktok.com/@kokolottery/video/...",
     colClosesAt: "የሚዘጋበት ሰዓት",
     editCampaignBtn: "ቅንብር አርትዕ",
     editModalTitle: "የዕጣ ቅንብር እና የቲክቶክ ሊንክ አርትዕ",
@@ -470,7 +470,7 @@ export const am = {
     organizersOnLabel: "በርቷል (ON) — ይታያል",
     organizersOffLabel: "ጠፍቷል (OFF) — ተደብቋል",
     organizersOnHint: "የአዘጋጆች ጋለሪ፣ አዘጋጅ ይሁኑ ገጽ እና የመደብር ዕጣዎች በፊት ገጾች ላይ ይታያሉ።",
-    organizersOffHint: "ሁሉም የአዘጋጆች ገጾች እና መደብሮች ከይፋዊ ገጾች ተደብቀዋል። የድንቅ ሎተሪ ዕጣዎች ብቻ ይታያሉ።",
+    organizersOffHint: "ሁሉም የአዘጋጆች ገጾች እና መደብሮች ከይፋዊ ገጾች ተደብቀዋል። የኮኮ ሎተሪ ዕጣዎች ብቻ ይታያሉ።",
     addResultBtn: "አሸናፊ / ውጤት ጨምር",
     addResultModalTitle: "አሸናፊ / የዕጣ ውጤት በውጤት ገጽ ላይ አትም",
     authorizeResultModalTitle: "ዕጣውን ፍቀድ እና አሸናፊውን አትም",
@@ -513,7 +513,7 @@ export const am = {
   becomeOrganizer: {
     title: "ፈቃድ ያለው የአዘጋጅ መደብር ይክፈቱ",
     subtitle:
-      "በድንቅ ሎተሪ ላይ በወርሃዊ የደንበኝነት ክፍያ እና ቲኬቶች ሲሸጡ በእያንዳንዱ መሣሪያ ላይ በሚከፈል የስርዓት ክፍያ የራስዎን ዕጣ ያካሂዱ።",
+      "በኮኮ ሎተሪ ላይ በወርሃዊ የደንበኝነት ክፍያ እና ቲኬቶች ሲሸጡ በእያንዳንዱ መሣሪያ ላይ በሚከፈል የስርዓት ክፍያ የራስዎን ዕጣ ያካሂዱ።",
     heroHighlight1: "ወርሃዊ የመደብር ክፍያ",
     heroHighlight2: "ቲኬት ሲሸጥ በእያንዳንዱ መሣሪያ ክፍያ",
     heroHighlight3: "የተረጋገጠ የቻፓ ክፍያ",
@@ -588,7 +588,7 @@ export const am = {
     signupApplied: "የግብዣ ኮድ {{code}} ከመጋበዣ አገናኝ ተሞልቷል።",
   },
   footer: {
-    about: "ድንቅ ሎተሪ በኢትዮጵያ ውስጥ ፈቃድ ያላቸውን አዘጋጆች እና ተሳታፊዎች ከቻፓ ክፍያ ጋር የሚያገናኝ የሁለት ቋንቋ ዲጂታል ሎተሪ ገበያ ነው።",
+    about: "ኮኮ ሎተሪ በኢትዮጵያ ውስጥ በቻፓ ክፍያ የተረጋገጡ ዲጂታል ዕጣዎችን የሚያቀርብ የሁለት ቋንቋ ዲጂታል ሎተሪ መድረክ ነው።",
     colPlatform: "መድረክ",
     colCompliance: "ህግ እና ደንብ",
     colSupport: "ድጋፍ",
@@ -596,7 +596,7 @@ export const am = {
     responsible: "ኃላፊነት የተሞላበት ተሳትፎ",
     terms: "የአገልግሎት ውል",
     privacy: "የግላዊነት ማስታወቂያ",
-    contact: "ኢትዮጵያ · support@dinklottery.et",
-    copyright: "© 2026 ድንቅ ሎተሪ። መብቱ በህግ የተጠበቀ ነው።",
+    contact: "ኢትዮጵያ · support@kokolottery.et",
+    copyright: "© 2026 ኮኮ ሎተሪ። መብቱ በህግ የተጠበቀ ነው።",
   },
 };

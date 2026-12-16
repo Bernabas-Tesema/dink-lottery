@@ -390,8 +390,8 @@ export const AdminDashboard: React.FC = () => {
       campaignId: resLinkedCampaignId || undefined,
       titleEn: resTitleEn.trim(),
       titleAm: resTitleAm.trim() || resTitleEn.trim(),
-      organizerNameEn: selectedStore ? selectedStore.name.en : "Dink Lottery",
-      organizerNameAm: selectedStore ? selectedStore.name.am : "ድንቅ ሎተሪ",
+      organizerNameEn: selectedStore ? selectedStore.name.en : "KOKO Lottery",
+      organizerNameAm: selectedStore ? selectedStore.name.am : "ኮኮ ሎተሪ",
       permitNumber: selectedStore ? selectedStore.licenseNumber : "NLA-PLT-2026-001",
       ownership: selectedStore ? "store" : "platform",
       prizeImage: resPrizeUploaded || resPrizeImage,
@@ -1306,7 +1306,7 @@ export const AdminDashboard: React.FC = () => {
         <DialogContent closeLabel={t("storeDashboard.cancel")} className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t("adminDashboard.newPlatformModalTitle")}</DialogTitle>
-            <DialogDescription>Dink Lottery</DialogDescription>
+            <DialogDescription>KOKO Lottery</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreatePlatformCampaign} className="space-y-4 pt-2">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1777,7 +1777,7 @@ export const AdminDashboard: React.FC = () => {
                   onChange={(e) => setResOrganizerKey(e.target.value)}
                   className="min-h-[42px] w-full rounded-[8px] border border-[var(--border)] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--gold-500)]"
                 >
-                  <option value="platform">Dink Lottery / ድንቅ ሎተሪ</option>
+                  <option value="platform">KOKO Lottery / ኮኮ ሎተሪ</option>
                   {stores.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name[lang]}

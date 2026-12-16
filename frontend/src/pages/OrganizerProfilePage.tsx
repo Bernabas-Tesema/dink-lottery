@@ -35,12 +35,12 @@ export const OrganizerProfilePage: React.FC<OrganizerProfilePageProps> = ({
     ? undefined
     : stores.find((s) => s.id === storeId) || stores[0];
 
-  // Unified organizer view model supporting both Dink Lottery (platform) and licensed third-party stores
+  // Unified organizer view model supporting both KOKO Lottery (platform) and licensed third-party stores
   const profile = useMemo(() => {
     if (isPlatform || !matchedStore) {
       return {
         id: "platform",
-        name: { en: "Dink Lottery", am: "ድንቅ ሎተሪ" },
+        name: { en: "KOKO Lottery", am: "ኮኮ ሎተሪ" },
         ownerName: "Rahel Tesfaye",
         ownerPhoto: "/images/organizer-tigist.webp",
         coverPhoto: "/images/organizer-hero.webp",
@@ -53,14 +53,14 @@ export const OrganizerProfilePage: React.FC<OrganizerProfilePageProps> = ({
         licenseExpiryUtc: "2027-12-31T00:00:00Z",
         isRestricted: false,
         bio: {
-          en: "Dink Lottery operates official platform prize draws with independent prize inspections, dual-signed draw execution, and server-verified Chapa ETB escrow across Ethiopia.",
-          am: "ድንቅ ሎተሪ በመላው ኢትዮጵያ በተረጋገጠ የሽልማት ምርመራ፣ በሁለትዮሽ ፈቃድ እና በቻፓ ክፍያ ይፋዊ የመድረክ ዕጣዎችን ያካሂዳል።",
+          en: "KOKO Lottery operates official platform prize draws with independent prize inspections, dual-signed draw execution, and server-verified Chapa ETB escrow across Ethiopia.",
+          am: "ኮኮ ሎተሪ በመላው ኢትዮጵያ በተረጋገጠ የሽልማት ምርመራ፣ በሁለትዮሽ ፈቃድ እና በቻፓ ክፍያ ይፋዊ የመድረክ ዕጣዎችን ያካሂዳል።",
         },
         socialLinks: {
-          tiktok: "https://www.tiktok.com/@dinklottery",
-          telegram: "https://t.me/dinklottery",
-          instagram: "https://instagram.com/dinklottery",
-          website: "https://dinklottery.et",
+          tiktok: "https://www.tiktok.com/@kokolottery",
+          telegram: "https://t.me/kokolottery",
+          instagram: "https://instagram.com/kokolottery",
+          website: "https://kokolottery.et",
         },
       };
     }
@@ -85,7 +85,7 @@ export const OrganizerProfilePage: React.FC<OrganizerProfilePageProps> = ({
           am: "በንቁ ፈቃድ እና በቻፓ ክፍያ የሚሰራ የተረጋገጠ የኢትዮጵያ የዕጣ አዘጋጅ።",
         },
       socialLinks: matchedStore.socialLinks || {
-        tiktok: "https://www.tiktok.com/@dinklottery",
+        tiktok: "https://www.tiktok.com/@kokolottery",
       },
     };
   }, [isPlatform, matchedStore]);
@@ -137,7 +137,7 @@ export const OrganizerProfilePage: React.FC<OrganizerProfilePageProps> = ({
 
   const verifiedSwitcher = useMemo(
     () => [
-      { id: "platform", label: { en: "Dink Lottery", am: "ድንቅ ሎተሪ" } },
+      { id: "platform", label: { en: "KOKO Lottery", am: "ኮኮ ሎተሪ" } },
       ...stores
         .filter((s) => s.status === "active")
         .map((s) => ({ id: s.id, label: s.name })),

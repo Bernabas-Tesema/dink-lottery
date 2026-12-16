@@ -3,9 +3,7 @@ import {
   CheckCircle2,
   FileCheck2,
   Search,
-  ShieldCheck,
   Smartphone,
-  Sparkles,
   Ticket,
   X,
 } from "lucide-react";
@@ -176,7 +174,6 @@ export const HomePage: React.FC = () => {
 
           <div className="k-rv mt-8 flex flex-wrap justify-center gap-2.5">
             {[
-              t("status.licenseVerified"),
               t("trust.pillar2Title"),
               `${t("language.en")} & ${t("language.am")}`,
             ].map((badge) => (
@@ -402,97 +399,46 @@ export const HomePage: React.FC = () => {
 
       {/* Trust & Compliance Section */}
       <section className="py-16 lg:py-24" aria-labelledby="trust-heading">
-        <div className="container-marketplace grid grid-cols-1 items-center gap-12 lg:grid-cols-2">
-          <div className="k-rv space-y-6">
-            <div className="space-y-2.5">
-              <span className="k-grad inline-block text-xs font-extrabold uppercase tracking-[0.16em]">
-                {t("status.licenseVerified")}
-              </span>
-              <h2
-                id="trust-heading"
-                className="text-3xl font-extrabold tracking-tight sm:text-4xl"
-              >
-                {t("trust.title")}
-              </h2>
-              <p className="text-sm text-[var(--k-muted)] sm:text-base">
-                {t("trust.subtitle")}
-              </p>
-            </div>
-
-            <div className="grid gap-3.5">
-              {[
-                {
-                  Icon: ShieldCheck,
-                  title: t("trust.pillar1Title"),
-                  body: t("trust.pillar1Body"),
-                },
-                {
-                  Icon: CheckCircle2,
-                  title: t("trust.pillar2Title"),
-                  body: t("trust.pillar2Body"),
-                },
-                {
-                  Icon: FileCheck2,
-                  title: t("trust.pillar3Title"),
-                  body: t("trust.pillar3Body"),
-                },
-              ].map((pillar) => (
-                <div
-                  key={pillar.title}
-                  className="flex gap-4 rounded-[20px] border border-[var(--k-line)] bg-[var(--k-panel)] p-5 transition-all duration-300 hover:translate-x-2 hover:border-[rgba(39,217,240,0.55)]"
-                >
-                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-[15px] bg-[var(--k-panel2)]">
-                    <pillar.Icon className="h-5 w-5 text-[var(--k-cyan)]" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-[var(--k-text)]">
-                      {pillar.title}
-                    </h3>
-                    <p className="mt-1 text-sm leading-relaxed text-[var(--k-muted)]">
-                      {pillar.body}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
+        <div className="container-marketplace space-y-10">
+          <div className="k-rv mx-auto max-w-2xl text-center space-y-2.5">
+            <h2
+              id="trust-heading"
+              className="text-3xl font-extrabold tracking-tight sm:text-4xl"
+            >
+              {t("trust.title")}
+            </h2>
           </div>
 
-          {/* Right: Verification Shield Preview */}
-          <div className="k-rv k-shield p-7 sm:p-9">
-            <div className="relative z-10 space-y-5">
-              <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-[var(--k-amber)]">
-                <Sparkles className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h3 className="text-2xl font-extrabold tracking-tight text-[var(--k-text)]">
-                  {t("trust.pillar1Title")}
-                </h3>
-                <p className="mt-1.5 text-sm text-[var(--k-muted)]">
-                  {t("trust.pillar1Body")}
-                </p>
-              </div>
-
-              <div className="rounded-[18px] border border-[var(--k-line)] bg-[var(--k-bg2)] px-5 py-2">
-                <div className="flex items-center justify-between border-b border-[var(--k-line)] py-3 text-sm">
-                  <span className="text-[var(--k-muted)]">{t("campaignDetail.organizerLabel")}</span>
-                  <b className="font-bold text-[var(--k-text)]">{t("card.storeBadge")}</b>
+          <div className="k-rv mx-auto grid max-w-4xl grid-cols-1 gap-5 md:grid-cols-2">
+            {[
+              {
+                Icon: CheckCircle2,
+                title: t("trust.pillar2Title"),
+                body: t("trust.pillar2Body"),
+              },
+              {
+                Icon: FileCheck2,
+                title: t("trust.pillar3Title"),
+                body: t("trust.pillar3Body"),
+              },
+            ].map((pillar) => (
+              <div
+                key={pillar.title}
+                className="flex gap-4 rounded-[22px] border border-[var(--k-line)] bg-[var(--k-panel)] p-6 transition-all duration-300 hover:-translate-y-1 hover:border-[rgba(39,217,240,0.55)]"
+              >
+                <div className="grid h-12 w-12 shrink-0 place-items-center rounded-[15px] bg-[var(--k-panel2)]">
+                  <pillar.Icon className="h-5 w-5 text-[var(--k-cyan)]" aria-hidden="true" />
                 </div>
-                <div className="flex items-center justify-between border-b border-[var(--k-line)] py-3 text-sm">
-                  <span className="text-[var(--k-muted)]">{t("trust.pillar2Title")}</span>
-                  <b className="font-bold text-[var(--k-text)]">ETB · Chapa</b>
-                </div>
-                <div className="flex items-center justify-between border-b border-[var(--k-line)] py-3 text-sm">
-                  <span className="text-[var(--k-muted)]">{t("trust.pillar3Title")}</span>
-                  <b className="font-bold text-[var(--k-text)]">{t("status.approved")}</b>
-                </div>
-                <div className="flex items-center justify-between py-3 text-sm">
-                  <span className="text-[var(--k-muted)]">{t("status.licenseVerified")}</span>
-                  <span className="font-extrabold text-[var(--k-ok)]">
-                    ● {t("status.verified")}
-                  </span>
+                <div>
+                  <h3 className="text-base font-bold text-[var(--k-text)]">
+                    {pillar.title}
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[var(--k-muted)]">
+                    {pillar.body}
+                  </p>
                 </div>
               </div>
-            </div>
+            ))}
           </div>
         </div>
       </section>

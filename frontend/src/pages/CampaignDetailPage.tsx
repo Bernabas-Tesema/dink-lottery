@@ -318,15 +318,6 @@ export const CampaignDetailPage: React.FC<CampaignDetailPageProps> = ({
                         {campaign.organizerLicenseNumber}
                       </dd>
                     </div>
-                    <div>
-                      <dt className="text-xs text-[var(--text-muted)]">
-                        {t("campaignDetail.issuingAuthority")}
-                      </dt>
-                      <dd className="mt-0.5 font-medium text-[var(--text)]">
-                        {store?.issuingAuthority[lang] ||
-                          "National Lottery Administration (Ethiopia)"}
-                      </dd>
-                    </div>
                     {store ? (
                       <div>
                         <dt className="text-xs text-[var(--text-muted)]">
